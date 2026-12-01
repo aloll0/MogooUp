@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { UserAvatar } from "./UserAvatar";
 import { useTranslation } from "react-i18next";
 import { motion, Reorder } from "framer-motion";
 import { 
@@ -268,11 +269,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                     <div key={idx} className="space-y-1">
                       <div className="flex justify-between items-center text-xs">
                         <div className="flex items-center gap-2">
-                          <img
-                            src={member.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                            alt={member.fullName}
-                            className="h-5 w-5 rounded-full border bg-zinc-850 dark:border-zinc-800"
-                          />
+                          <UserAvatar name={member.fullName} url={member.avatarUrl} size="xs" />
                           <span className="font-bold text-zinc-800 dark:text-zinc-200 truncate max-w-[120px]">
                             {member.fullName}
                           </span>

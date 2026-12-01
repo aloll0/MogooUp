@@ -27,8 +27,11 @@ import { CreateSpaceModal } from "../components/CreateSpaceModal";
 import { CreateListModal } from "../components/CreateListModal";
 import { CreateTaskModal } from "../components/CreateTaskModal";
 import { InviteMembersModal } from "../components/InviteMembersModal";
+import { ProfilePage } from "../components/ProfilePage";
+import { UserAvatar, AvatarStack } from "../components/UserAvatar";
+import { richTextToPlain } from "../utils/richText";
+import { UserRound } from "lucide-react";
 import { MemberPermissionsEditor } from "../components/MemberPermissionsEditor";
-import { ProfileModal } from "../components/ProfileModal";
 import { WorkspaceDropdown } from "../components/WorkspaceDropdown";
 import { useConfirmStore } from "../stores/useConfirmStore";
 import arabProLogo from "../assets/arabpro_logo.png";
@@ -94,7 +97,7 @@ export const Dashboard: React.FC = () => {
   const queryClient = useQueryClient();
   const isAr = i18n.language === "ar";
 
-  const { workspaceId, tab, spaceId } = useParams();
+  const { workspaceId, tab, spaceId, userId: profileUserId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -111,7 +114,6 @@ export const Dashboard: React.FC = () => {
   const [isListModalOpen, setIsListModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isScratchpadOpen, setIsScratchpadOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -203,29 +205,70 @@ export const Dashboard: React.FC = () => {
 
   const activeTab = isAdminPath
     ? "admin"
+    : profileUserId
+    ? "profile"
     : spaceId
     ? "kanban"
-    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community") ||
+    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community" | "profile") ||
       "kanban";
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const adminSubTab = searchParams.get("sub") || "dashboard";
+  const deepLinkTaskId = searchParams.get("task");
 
   useEffect(() => {
     if (!isLoadingSpaces && spaces.length > 0 && activeWorkspace?._id === workspaceId) {
-      const isBoardTab = !tab || tab === "kanban" || spaceId;
+      const isBoardTab = !profileUserId && (!tab || tab === "kanban" || spaceId);
       if (isBoardTab) {
         if (!spaceId) {
-          navigate(`/w/${workspaceId}/space/${spaces[0]._id}`, { replace: true });
+          navigate(`/w/${workspaceId}/space/${spaces[0]._id}${location.search}`, { replace: true });
         } else {
           const exists = spaces.some((s) => s._id === spaceId);
           if (!exists) {
-            navigate(`/w/${workspaceId}/space/${spaces[0]._id}`, { replace: true });
+            navigate(`/w/${workspaceId}/space/${spaces[0]._id}${location.search}`, { replace: true });
           }
         }
       }
     }
-  }, [isLoadingSpaces, spaces, workspaceId, tab, spaceId, navigate, activeWorkspace]);
+  }, [isLoadingSpaces, spaces, workspaceId, tab, spaceId, profileUserId, navigate, activeWorkspace]);
+
+  // Deep link: /w/:ws[/space/:space]?task=<id> opens that task (used by reports, profiles, notifications)
+  useEffect(() => {
+    if (!deepLinkTaskId || !workspaceId) return;
+    let cancelled = false;
+    const clearParam = () => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("task");
+      setSearchParams(next, { replace: true });
+    };
+    taskflowService
+      .getTaskById(deepLinkTaskId)
+      .then((task: any) => {
+        if (cancelled) return;
+        const wsId = String(task.workspaceId?._id || task.workspaceId);
+        const spId = String(task.spaceId?._id || task.spaceId);
+        if (wsId !== workspaceId || spId !== spaceId) {
+          navigate(`/w/${wsId}/space/${spId}?task=${task._id}`, { replace: true });
+          return;
+        }
+        setSelectedTask(task);
+        clearParam();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        useToastStore.getState().addToast(isAr ? "المهمة غير موجودة أو ليس لديك صلاحية لفتحها" : "Task not found or you don't have access", "warning");
+        clearParam();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deepLinkTaskId, workspaceId, spaceId]);
+
+  const openProfile = (uid?: string) => {
+    if (!uid) return;
+    const wsId = activeWorkspace?._id || workspaceId;
+    if (wsId) navigate(`/w/${wsId}/profile/${uid}`);
+  };
 
   useEffect(() => {
     if (user?.isSystemAdmin && !workspaceId && !isAdminPath) {
@@ -602,12 +645,11 @@ export const Dashboard: React.FC = () => {
   });
 
   const inviteMemberMutation = useMutation({
-    mutationFn: (data: { email: string; role: string; permissions?: any; allowedSpaces?: string[] }) =>
-      taskflowService.inviteWorkspaceMember(activeWorkspace!._id, data.email, data.role, data.permissions, data.allowedSpaces),
+    mutationFn: (data: { email: string; role: string; permissions?: any; allowedSpaces?: string[]; jobTitle?: string }) =>
+      taskflowService.inviteWorkspaceMember(activeWorkspace!._id, data.email, data.role, data.permissions, data.allowedSpaces, data.jobTitle),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["members", activeWorkspace?._id] });
       queryClient.invalidateQueries({ queryKey: ["spaces", activeWorkspace?._id] });
-      setIsInviteModalOpen(false);
       useToastStore.getState().addToast(t('inviteModal.success'), "success");
     },
     onError: (err: any) => {
@@ -625,6 +667,19 @@ export const Dashboard: React.FC = () => {
     },
     onError: (err: any) => {
       useToastStore.getState().addToast(err?.response?.data?.error?.message || t('workspaceMembersModal.roleChangeFailed'), "error");
+    },
+  });
+
+  const updateJobTitleMutation = useMutation({
+    mutationFn: (data: { userId: string; jobTitle: string }) =>
+      taskflowService.updateMemberJobTitle(activeWorkspace!._id, data.userId, data.jobTitle),
+    onSuccess: (_d, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["members", activeWorkspace?._id] });
+      queryClient.invalidateQueries({ queryKey: ["memberProfile", activeWorkspace?._id, vars.userId] });
+      useToastStore.getState().addToast(isAr ? "تم تحديث المسمى الوظيفي" : "Position updated", "success");
+    },
+    onError: (err: any) => {
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || (isAr ? "تعذّر تحديث المسمى الوظيفي" : "Couldn't update position"), "error");
     },
   });
 
@@ -684,11 +739,17 @@ export const Dashboard: React.FC = () => {
     setIsTaskModalOpen(true);
   };
 
+  const [inviteModalTab, setInviteModalTab] = useState<"invite" | "members">("invite");
   const handleOpenInviteModal = () => {
     if (!["owner", "admin"].includes(currentUserRole)) {
       useToastStore.getState().addToast(t('warnings.notAdminInvite'), "warning");
       return;
     }
+    setInviteModalTab("invite");
+    setIsInviteModalOpen(true);
+  };
+  const handleOpenMembersModal = () => {
+    setInviteModalTab("members");
     setIsInviteModalOpen(true);
   };
 
@@ -952,26 +1013,24 @@ export const Dashboard: React.FC = () => {
 
           {/* Profile bar */}
           <div className={`p-3 border-t border-zinc-200 dark:border-[#1f1233] bg-zinc-50 dark:bg-zinc-950 flex items-center justify-between ${collapsed ? "flex-col gap-3 justify-center" : ""}`}>
-            <div 
+            <button
+              type="button"
               onClick={() => {
-                setIsProfileModalOpen(true);
+                if (user?.id) openProfile(user.id);
                 if (isMobile) setIsMobileSidebarOpen(false);
               }}
-              className="flex items-center gap-2.5 overflow-hidden cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-white/5 p-1 rounded-lg transition-all"
-              title={t('profile.title', { defaultValue: "Profile Settings" })}
+              disabled={!activeWorkspace?._id && !workspaceId}
+              className="flex items-center gap-2.5 overflow-hidden cursor-pointer hover:bg-zinc-200/60 dark:hover:bg-white/5 p-1 rounded-lg transition-all min-w-0 text-start disabled:cursor-default"
+              title={isAr ? "ملفي الشخصي وإعدادات الحساب" : "My profile & account settings"}
             >
-              <img
-                src={user?.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg?seed=Demo"}
-                alt="Avatar"
-                className="h-8 w-8 rounded-full bg-[#160b26] border border-[#2b174d] shrink-0"
-              />
+              <UserAvatar name={user?.fullName} url={user?.avatarUrl} seed={user?.id} size="sm" />
               {!collapsed && (
                 <div className="text-start overflow-hidden">
                   <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-200 truncate">{user?.fullName}</p>
-                  <p className="text-[10px] text-zinc-500 truncate">{user?.email}</p>
+                  <p className="text-[11px] text-zinc-500 truncate">{user?.jobTitle || user?.email}</p>
                 </div>
               )}
-            </div>
+            </button>
             <button
               onClick={() => logout()}
               title={t('sidebar.logOut')}
@@ -1161,7 +1220,12 @@ export const Dashboard: React.FC = () => {
                 >
                   <Menu className="h-5 w-5" />
                 </button>
-                {activeTab === "clients" ? (
+                {activeTab === "profile" ? (
+                  <>
+                    <UserRound className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
+                    <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{isAr ? "الملف الشخصي" : "Profile"}</h1>
+                  </>
+                ) : activeTab === "clients" ? (
                   <>
                     <Briefcase className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
                     <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{t('sidebar.clients', { defaultValue: "Client Projects" })}</h1>
@@ -1319,14 +1383,8 @@ export const Dashboard: React.FC = () => {
                                 }
                                 setIsNotificationsOpen(false);
                                 if (n.entityType === "task" && n.entityId) {
-                                  try {
-                                    const fullTaskObj = await taskflowService.getTaskById(n.entityId);
-                                    if (fullTaskObj) {
-                                      setSelectedTask(fullTaskObj);
-                                    }
-                                  } catch (error) {
-                                    console.error("Failed to load task details for notification:", error);
-                                  }
+                                  // The ?task= deep link resolves the task's own space so its columns load correctly
+                                  navigate(`${location.pathname}?task=${n.entityId}`);
                                 } else if (n.type === "space_access_request") {
                                   if (activeWorkspace?._id) {
                                     navigate(`/w/${activeWorkspace._id}/team`);
@@ -1403,22 +1461,29 @@ export const Dashboard: React.FC = () => {
                       <Edit3 className="h-4 w-4 text-[#b57ede]" />
                     </button>
 
-                    <div className="hidden sm:flex items-center -space-x-2 overflow-hidden rtl:space-x-reverse">
-                      {members.map((m: any) => (
-                        <img
-                          key={m._id}
-                          title={`${m.userId?.fullName} (${t(`roles.${m.role}`)})`}
-                          src={m.userId?.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                          alt="member"
-                          className="h-7 w-7 rounded-full border border-[#261540] bg-[#160b26]"
-                        />
-                      ))}
+                    <div className="hidden sm:flex items-center gap-2">
+                      <AvatarStack
+                        users={members.map((m: any) => ({ _id: m.userId?._id, fullName: m.userId?.fullName, avatarUrl: m.userId?.avatarUrl }))}
+                        max={4}
+                        size="sm"
+                        onClickUser={(uid) => openProfile(uid)}
+                      />
                       <button
-                        onClick={handleOpenInviteModal}
-                        className="h-7 w-7 rounded-full border border-dashed border-[#b57ede]/50 bg-brand-surface flex items-center justify-center text-[#b57ede] hover:text-white hover:border-[#b57ede] hover:bg-[#b57ede]/20 transition-all cursor-pointer"
+                        onClick={handleOpenMembersModal}
+                        title={isAr ? "عرض كل أعضاء الفريق" : "View all team members"}
+                        className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white px-1.5 py-1 rounded-md hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <UserPlus className="h-3.5 w-3.5" />
+                        {isAr ? `${members.length} أعضاء` : `${members.length} members`}
                       </button>
+                      {["owner", "admin"].includes(currentUserRole) && (
+                        <button
+                          onClick={handleOpenInviteModal}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#b57ede] hover:bg-[#c89bea] text-black text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          {isAr ? "دعوة" : "Invite"}
+                        </button>
+                      )}
                     </div>
                   </>
                 )}
@@ -1435,7 +1500,15 @@ export const Dashboard: React.FC = () => {
                 transition={{ duration: 0.2, ease: "easeOut" }}
                 className="flex-1 flex flex-col overflow-hidden"
               >
-                {activeTab === "team" ? (
+                {activeTab === "profile" && profileUserId && activeWorkspace ? (
+                  <ProfilePage
+                    workspaceId={activeWorkspace._id}
+                    userId={profileUserId}
+                    currentUserRole={currentUserRole}
+                    onOpenTask={(tk) => navigate(`/w/${activeWorkspace._id}/space/${tk.spaceId}?task=${tk._id}`)}
+                    onBack={() => navigate(-1)}
+                  />
+                ) : activeTab === "team" ? (
               <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-zinc-50/50 dark:bg-zinc-950/20 transition-theme">
                 
                 {/* Left Panel: Members list */}
@@ -1503,16 +1576,14 @@ export const Dashboard: React.FC = () => {
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <img
-                                src={m.userId?.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                                alt="avatar"
-                                className="h-10 w-10 rounded-full bg-zinc-800 border shrink-0"
-                              />
+                              <UserAvatar name={m.userId?.fullName} url={m.userId?.avatarUrl} seed={m.userId?._id} size="md" />
                               <div className="min-w-0">
                                 <p className="text-sm font-bold truncate text-zinc-800 dark:text-zinc-200">
                                   {m.userId?.fullName}
                                 </p>
-                                <p className="text-xs text-zinc-450 truncate">{m.userId?.email}</p>
+                                <p className={`text-xs truncate ${m.userId?.jobTitle ? "text-zinc-600 dark:text-zinc-300" : "text-zinc-400 italic"}`}>
+                                  {m.userId?.jobTitle || (isAr ? "بدون مسمى وظيفي" : "No position set")}
+                                </p>
                                 <div className="flex items-center gap-1.5 mt-1">
                                   <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded capitalize ${
                                     m.role === 'owner'
@@ -1556,10 +1627,12 @@ export const Dashboard: React.FC = () => {
                       {/* Member profile header card */}
                       <div className="p-5 sm:p-6 border-b dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-zinc-50/20 dark:bg-zinc-950/10 shrink-0">
                         <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-start">
-                          <img
-                            src={selectedTeamMember.userId?.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                            alt="avatar"
-                            className="h-16 w-16 rounded-full bg-zinc-800 border-2 border-purple-500 shadow-sm"
+                          <UserAvatar
+                            name={selectedTeamMember.userId?.fullName}
+                            url={selectedTeamMember.userId?.avatarUrl}
+                            seed={selectedTeamMember.userId?._id}
+                            size="xl"
+                            className="ring-2 ring-purple-500"
                           />
                           <div>
                             <div className="flex items-center gap-2 justify-center sm:justify-start">
@@ -1572,7 +1645,18 @@ export const Dashboard: React.FC = () => {
                                 </span>
                               )}
                             </div>
+                            {selectedTeamMember.userId?.jobTitle && (
+                              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">{selectedTeamMember.userId.jobTitle}</p>
+                            )}
                             <p className="text-sm text-zinc-450">{selectedTeamMember.userId?.email}</p>
+                            <button
+                              type="button"
+                              onClick={() => openProfile(selectedTeamMember.userId?._id)}
+                              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 text-xs font-semibold cursor-pointer"
+                            >
+                              <UserRound className="h-3.5 w-3.5" />
+                              {isAr ? "عرض الملف الشخصي" : "View profile"}
+                            </button>
                             <div className="flex flex-wrap gap-2 mt-2 justify-center sm:justify-start">
                               <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full capitalize ${
                                 selectedTeamMember.role === 'owner'
@@ -1696,7 +1780,7 @@ export const Dashboard: React.FC = () => {
                                       {task.title}
                                     </h5>
                                     <p className="text-xs text-zinc-500 truncate max-w-lg">
-                                      {task.description || t('taskModal.noDescription')}
+                                      {richTextToPlain(task.description, isAr ? "[صورة]" : "[Image]") || t('taskModal.noDescription')}
                                     </p>
                                   </div>
 
@@ -1907,6 +1991,10 @@ export const Dashboard: React.FC = () => {
           onClose={() => setSelectedTask(null)}
           workspaceMembers={members}
           allLists={lists}
+          onOpenProfile={(uid) => {
+            setSelectedTask(null);
+            openProfile(uid);
+          }}
         />
       )}
 
@@ -1968,6 +2056,7 @@ export const Dashboard: React.FC = () => {
         isPending={createTaskMutation.isPending}
         lists={lists}
         defaultListId={targetListIdForTask || lists[0]?._id}
+        members={members}
       />
 
       {/* 5. Invite/Manage Members Modal */}
@@ -1978,11 +2067,17 @@ export const Dashboard: React.FC = () => {
         spaces={spaces}
         currentUserRole={currentUserRole}
         currentUserId={user?.id}
-        onInvite={(email, role, permissions, allowedSpaces) =>
-          inviteMemberMutation.mutate({ email, role, permissions, allowedSpaces })
+        onInvite={(email, role, permissions, allowedSpaces, jobTitle) =>
+          inviteMemberMutation.mutateAsync({ email, role, permissions, allowedSpaces, jobTitle })
         }
         onUpdateRole={(userId, role) => updateMemberRoleMutation.mutate({ userId, role })}
+        onUpdateJobTitle={(userId, jobTitle) => updateJobTitleMutation.mutateAsync({ userId, jobTitle })}
         onRemoveMember={(userId) => removeMemberMutation.mutate(userId)}
+        onOpenProfile={(uid) => {
+          setIsInviteModalOpen(false);
+          openProfile(uid);
+        }}
+        initialTab={inviteModalTab}
         isInvitePending={inviteMemberMutation.isPending}
       />
 
@@ -1995,12 +2090,6 @@ export const Dashboard: React.FC = () => {
       {activeWorkspace && !user?.isSystemAdmin && (
         <TimeTrackerWidget tasks={workspaceTasks} />
       )}
-
-      {/* Account Settings / Profile Modal */}
-      <ProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-      />
 
     </div>
   );

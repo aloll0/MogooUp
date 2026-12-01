@@ -57,6 +57,9 @@ export const updateProfileSchema = z.object({
       .max(50, "Full name must be less than 50 characters"),
     phoneNumber: z.string().optional().nullable(),
     avatarUrl: z.string().optional().nullable(),
+    jobTitle: z.string().max(80, "Job title must be less than 80 characters").optional().nullable(),
+    bio: z.string().max(2000, "Bio must be less than 2000 characters").optional().nullable(),
+    skills: z.array(z.string().max(40)).max(30).optional().nullable(),
   }),
 });
 

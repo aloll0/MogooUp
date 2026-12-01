@@ -8,6 +8,9 @@ export interface User {
   fullName: string;
   avatarUrl?: string;
   phoneNumber?: string;
+  jobTitle?: string;
+  bio?: string;
+  skills?: string[];
   isVerified: boolean;
   isApproved?: boolean;
   isSystemAdmin?: boolean;

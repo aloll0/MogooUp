@@ -6,6 +6,11 @@ export interface IUser extends Document {
   fullName: string;
   avatarUrl?: string;
   phoneNumber?: string;
+  /** Position / job title, e.g. "Senior Video Editor". Editable by the user and by workspace admins. */
+  jobTitle?: string;
+  /** Free text: what this person works on */
+  bio?: string;
+  skills?: string[];
   isVerified: boolean;
   isApproved: boolean;
   isSystemAdmin: boolean;
@@ -43,6 +48,21 @@ const userSchema = new Schema<IUser>(
     phoneNumber: {
       type: String,
       default: "",
+    },
+    jobTitle: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 80,
+    },
+    bio: {
+      type: String,
+      default: "",
+      maxlength: 2000,
+    },
+    skills: {
+      type: [String],
+      default: [],
     },
     isVerified: {
       type: Boolean,

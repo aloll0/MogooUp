@@ -172,17 +172,28 @@ export class AuthService {
     return user;
   }
 
-  async updateProfile(userId: string, data: { fullName: string; phoneNumber?: string; avatarUrl?: string }): Promise<IUser> {
+  async updateProfile(
+    userId: string,
+    data: { fullName: string; phoneNumber?: string; avatarUrl?: string; jobTitle?: string | null; bio?: string | null; skills?: string[] | null }
+  ): Promise<IUser> {
     const user = await userRepository.findById(userId);
     if (!user) {
       throw new NotFoundError("User not found");
     }
 
-    const updatedUser = await userRepository.update(userId, {
+    const update: Record<string, any> = {
       fullName: data.fullName,
       phoneNumber: data.phoneNumber || "",
       avatarUrl: data.avatarUrl || "",
-    });
+    };
+    // Profile fields are optional so older clients that don't send them keep the stored values
+    if (data.jobTitle !== undefined) update.jobTitle = (data.jobTitle || "").trim();
+    if (data.bio !== undefined) update.bio = data.bio || "";
+    if (data.skills !== undefined) {
+      update.skills = Array.from(new Set((data.skills || []).map((s) => s.trim()).filter(Boolean)));
+    }
+
+    const updatedUser = await userRepository.update(userId, update);
 
     if (!updatedUser) {
       throw new NotFoundError("User update failed");

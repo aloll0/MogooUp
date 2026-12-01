@@ -45,6 +45,7 @@ export interface ITask extends Document {
   projectName?: string;
   title: string;
   description: string;
+  coverImage?: string;
   status: string; // e.g., 'to-do', 'in-progress', 'done'
   priority: TaskPriority;
   assignees: Types.ObjectId[];
@@ -118,6 +119,11 @@ const taskSchema = new Schema<ITask>(
     description: {
       type: String,
       default: "",
+    },
+    // Banner image shown at the top of the task. No default on purpose:
+    // undefined = never set (falls back to the first image attachment), "" = removed by the user.
+    coverImage: {
+      type: String,
     },
     status: {
       type: String,

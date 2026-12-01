@@ -54,6 +54,7 @@ function App() {
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/w/:workspaceId" element={<Dashboard />} />
                 <Route path="/w/:workspaceId/space/:spaceId" element={<Dashboard />} />
+                <Route path="/w/:workspaceId/profile/:userId" element={<Dashboard />} />
                 <Route path="/w/:workspaceId/:tab" element={<Dashboard />} />
                 <Route path="/admin" element={<Dashboard />} />
               </Route>

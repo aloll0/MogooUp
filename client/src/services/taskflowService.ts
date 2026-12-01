@@ -48,11 +48,47 @@ export interface WorkspaceMember {
     fullName: string;
     email: string;
     avatarUrl?: string;
+    jobTitle?: string;
   };
   role: "owner" | "admin" | "manager" | "member" | "guest";
   status: "active" | "invited" | "suspended";
   permissions?: WorkspacePermissions;
   allowedSpaces?: string[];
+}
+
+export interface MemberProfile {
+  user: {
+    _id: string;
+    fullName: string;
+    email: string;
+    avatarUrl?: string;
+    phoneNumber?: string;
+    jobTitle?: string;
+    bio?: string;
+    skills?: string[];
+    createdAt?: string;
+  };
+  membership: { role: WorkspaceMember["role"]; status: string; joinedAt?: string };
+  stats: {
+    total: number;
+    done: number;
+    inProgress: number;
+    inReview: number;
+    overdue: number;
+    open: number;
+    doneLast30: number;
+    completionRate: number;
+  };
+  recentTasks: Array<{
+    _id: string;
+    title: string;
+    status: string;
+    priority: Task["priority"];
+    dueDate?: string | null;
+    spaceId: string;
+    listId: string;
+    updatedAt: string;
+  }>;
 }
 
 // Client Project interfaces
@@ -135,6 +171,8 @@ export interface Task {
   parentTaskId?: string | null;
   title: string;
   description: string;
+  /** undefined = never set (fallback to first image attachment), "" = removed */
+  coverImage?: string | null;
   status: string;
   priority: "low" | "medium" | "high" | "urgent";
   assignees: Array<{
@@ -287,9 +325,10 @@ export const taskflowService = {
     email: string,
     role: string,
     permissions?: Partial<WorkspacePermissions>,
-    allowedSpaces?: string[]
+    allowedSpaces?: string[],
+    jobTitle?: string
   ): Promise<any> => {
-    const response = await api.post(`/workspaces/${workspaceId}/invite`, { email, role, permissions, allowedSpaces });
+    const response = await api.post(`/workspaces/${workspaceId}/invite`, { email, role, permissions, allowedSpaces, jobTitle: jobTitle || undefined });
     return response.data.data;
   },
 
@@ -301,6 +340,16 @@ export const taskflowService = {
     allowedSpaces?: string[]
   ): Promise<any> => {
     const response = await api.put(`/workspaces/${workspaceId}/members`, { userId, role, permissions, allowedSpaces });
+    return response.data.data;
+  },
+
+  updateMemberJobTitle: async (workspaceId: string, userId: string, jobTitle: string): Promise<any> => {
+    const response = await api.put(`/workspaces/${workspaceId}/members`, { userId, jobTitle });
+    return response.data;
+  },
+
+  getMemberProfile: async (workspaceId: string, userId: string): Promise<MemberProfile> => {
+    const response = await api.get(`/workspaces/${workspaceId}/members/${userId}/profile`);
     return response.data.data;
   },
 
@@ -568,7 +617,14 @@ export const taskflowService = {
     return response.data.data;
   },
 
-  updateProfile: async (data: { fullName: string; phoneNumber?: string; avatarUrl?: string }): Promise<any> => {
+  updateProfile: async (data: {
+    fullName: string;
+    phoneNumber?: string;
+    avatarUrl?: string;
+    jobTitle?: string;
+    bio?: string;
+    skills?: string[];
+  }): Promise<any> => {
     const response = await api.put("/auth/profile", data);
     return response.data.data.user;
   },

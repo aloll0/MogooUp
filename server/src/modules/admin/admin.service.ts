@@ -302,6 +302,9 @@ export class AdminService {
         status: t.status,
         priority: t.priority,
         dueDate: t.dueDate,
+        workspaceId: (t.workspaceId as any)?._id || t.workspaceId,
+        spaceId: t.spaceId,
+        listId: t.listId,
         workspaceName: (t.workspaceId as any)?.name || "",
         clientName: (t.clientProjectId as any)?.clientName || t.projectName || ""
       }))
