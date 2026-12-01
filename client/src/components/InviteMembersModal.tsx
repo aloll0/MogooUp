@@ -1,19 +1,29 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   X,
   Loader2,
   ChevronDown,
-  ChevronUp,
   UserPlus,
   Check,
   Trash2,
   Sliders,
+  Search,
+  Users,
+  Briefcase,
+  PenLine,
+  Shield,
+  Info,
+  ExternalLink,
 } from "lucide-react";
 import { taskflowService } from "../services/taskflowService";
 import type { WorkspacePermissions, Space } from "../services/taskflowService";
 import { DEFAULT_PERMISSIONS_BY_ROLE } from "./MemberPermissionsEditor";
 import { useConfirmStore } from "../stores/useConfirmStore";
+import { UserAvatar } from "./UserAvatar";
+import { roleLabel } from "../utils/taskLabels";
+
+type InviteRole = "admin" | "manager" | "member" | "guest";
 
 interface InviteMembersModalProps {
   isOpen: boolean;
@@ -22,11 +32,54 @@ interface InviteMembersModalProps {
   spaces?: Space[];
   currentUserRole: string;
   currentUserId?: string;
-  onInvite: (email: string, role: string, permissions?: WorkspacePermissions, allowedSpaces?: string[]) => void;
+  onInvite: (
+    email: string,
+    role: string,
+    permissions?: WorkspacePermissions,
+    allowedSpaces?: string[],
+    jobTitle?: string
+  ) => Promise<unknown> | void;
   onUpdateRole: (userId: string, role: string) => void;
+  onUpdateJobTitle?: (userId: string, jobTitle: string) => Promise<unknown> | void;
   onRemoveMember?: (userId: string) => void;
+  onOpenProfile?: (userId: string) => void;
   isInvitePending: boolean;
+  initialTab?: "invite" | "members";
 }
+
+/** Common agency positions offered as suggestions (free text is still allowed). */
+const POSITION_SUGGESTIONS = {
+  ar: [
+    "مدير مشروع",
+    "مصمم جرافيك",
+    "مصمم UI/UX",
+    "محرر فيديو",
+    "موشن جرافيك",
+    "مطور واجهات أمامية",
+    "مطور Back-end",
+    "كاتب محتوى",
+    "أخصائي SEO",
+    "مدير سوشيال ميديا",
+    "أخصائي إعلانات ممولة",
+    "مصور",
+    "خدمة عملاء",
+  ],
+  en: [
+    "Project Manager",
+    "Graphic Designer",
+    "UI/UX Designer",
+    "Video Editor",
+    "Motion Designer",
+    "Frontend Developer",
+    "Backend Developer",
+    "Content Writer",
+    "SEO Specialist",
+    "Social Media Manager",
+    "Paid Ads Specialist",
+    "Photographer",
+    "Account Manager",
+  ],
+};
 
 export const InviteMembersModal: React.FC<InviteMembersModalProps> = ({
   isOpen,
@@ -37,287 +90,437 @@ export const InviteMembersModal: React.FC<InviteMembersModalProps> = ({
   currentUserId,
   onInvite,
   onUpdateRole,
+  onUpdateJobTitle,
   onRemoveMember,
+  onOpenProfile,
   isInvitePending,
+  initialTab,
 }) => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === "ar";
+  const lang = isAr ? "ar" : "en";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
+
+  const canManage = ["owner", "admin"].includes(currentUserRole);
+  const [tab, setTab] = useState<"invite" | "members">(initialTab || (canManage ? "invite" : "members"));
+
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "manager" | "member" | "guest">("member");
-  const [customPermissions, setCustomPermissions] = useState<WorkspacePermissions>({
-    ...DEFAULT_PERMISSIONS_BY_ROLE.member,
-  });
+  const [selectedUser, setSelectedUser] = useState<any | null>(null);
+  const [inviteJobTitle, setInviteJobTitle] = useState("");
+  const [inviteRole, setInviteRole] = useState<InviteRole>("member");
+  const [customPermissions, setCustomPermissions] = useState<WorkspacePermissions>({ ...DEFAULT_PERMISSIONS_BY_ROLE.member });
   const [inviteSpaces, setInviteSpaces] = useState<string[]>([]);
   const [showAdvancedPermissions, setShowAdvancedPermissions] = useState(false);
 
-  // User search suggestions
   const [suggestedUsers, setSuggestedUsers] = useState<any[]>([]);
   const [isSearchingUsers, setIsSearchingUsers] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  const [memberSearch, setMemberSearch] = useState("");
+  const [editingJobFor, setEditingJobFor] = useState<string | null>(null);
+  const [jobDraft, setJobDraft] = useState("");
+  const [savingJobFor, setSavingJobFor] = useState<string | null>(null);
+
+  const resetInviteForm = () => {
+    setInviteEmail("");
+    setSelectedUser(null);
+    setInviteJobTitle("");
+    setInviteRole("member");
+    setCustomPermissions({ ...DEFAULT_PERMISSIONS_BY_ROLE.member });
+    setInviteSpaces([]);
+    setShowAdvancedPermissions(false);
+    setSuggestedUsers([]);
+    setShowSuggestions(false);
+  };
 
   useEffect(() => {
     if (!isOpen) {
-      setInviteEmail("");
-      setInviteRole("member");
-      setCustomPermissions({ ...DEFAULT_PERMISSIONS_BY_ROLE.member });
-      setInviteSpaces([]);
-      setShowAdvancedPermissions(false);
-      setSuggestedUsers([]);
-      setShowSuggestions(false);
+      resetInviteForm();
+      setMemberSearch("");
+      setEditingJobFor(null);
+    } else {
+      setTab(initialTab || (canManage ? "invite" : "members"));
     }
   }, [isOpen]);
 
-  // When role changes, update custom permissions to role default
-  const handleRoleChange = (role: "admin" | "manager" | "member" | "guest") => {
-    setInviteRole(role);
-    setCustomPermissions({ ...DEFAULT_PERMISSIONS_BY_ROLE[role] });
-  };
-
-  // Search registered users as email is typed
+  // Search registered users as the admin types
   useEffect(() => {
     const trimmed = inviteEmail.trim();
-    if (trimmed.length < 2) {
+    if (selectedUser || trimmed.length < 2) {
       setSuggestedUsers([]);
       setShowSuggestions(false);
       return;
     }
-
     const timer = setTimeout(async () => {
       try {
         setIsSearchingUsers(true);
         const users = await taskflowService.searchUsers(trimmed);
-        // Filter out users already in the workspace
         const existingUserIds = new Set(members.map((m: any) => m.userId?._id || m.userId?.id || m.userId));
         const filtered = (users || []).filter((u: any) => !existingUserIds.has(u._id));
         setSuggestedUsers(filtered);
-        setShowSuggestions(filtered.length > 0);
-      } catch (err) {
-        console.error("Failed to search users:", err);
+        setShowSuggestions(true);
+      } catch {
+        setSuggestedUsers([]);
       } finally {
         setIsSearchingUsers(false);
       }
     }, 250);
-
     return () => clearTimeout(timer);
-  }, [inviteEmail, members]);
+  }, [inviteEmail, members, selectedUser]);
+
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const onDown = (e: MouseEvent) => {
+      if (!searchBoxRef.current?.contains(e.target as Node)) setShowSuggestions(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [showSuggestions]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("[data-confirm-dialog]")) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
+  const positionSuggestions = useMemo(() => {
+    const fromMembers = members.map((m: any) => m.userId?.jobTitle).filter(Boolean);
+    return Array.from(new Set([...fromMembers, ...POSITION_SUGGESTIONS[lang]]));
+  }, [members, lang]);
+
+  const filteredMembers = members.filter((m: any) => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${m.userId?.fullName || ""} ${m.userId?.email || ""} ${m.userId?.jobTitle || ""}`.toLowerCase().includes(q);
+  });
 
   if (!isOpen) return null;
 
-  const handleSelectUser = (user: any) => {
-    setInviteEmail(user.email);
+  const handleRoleChange = (role: InviteRole) => {
+    setInviteRole(role);
+    setCustomPermissions({ ...DEFAULT_PERMISSIONS_BY_ROLE[role] });
+  };
+
+  const handleSelectUser = (u: any) => {
+    setSelectedUser(u);
+    setInviteEmail(u.email);
+    if (u.jobTitle && !inviteJobTitle) setInviteJobTitle(u.jobTitle);
     setShowSuggestions(false);
   };
 
   const handleTogglePermission = (key: keyof WorkspacePermissions) => {
-    setCustomPermissions((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setCustomPermissions((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim());
+
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
-    onInvite(inviteEmail.trim(), inviteRole, customPermissions, inviteSpaces);
-    setInviteEmail("");
-    setShowSuggestions(false);
-  };
-
-  const handleRemoveMember = async (memberUserId: string) => {
-    if (!onRemoveMember) return;
-    const confirmed = await useConfirmStore.getState().show({
-      title: t("workspaceMembersModal.confirmRemoveMemberTitle", { defaultValue: "Remove Member from Workspace" }),
-      message: t("workspaceMembersModal.confirmRemoveMember", {
-        defaultValue: "Are you sure you want to remove this member from the workspace?",
-      }),
-      confirmText: t("workspaceMembersModal.removeMember", { defaultValue: "Remove" }),
-      cancelText: t("common.cancel", { defaultValue: "Cancel" }),
-      type: "danger",
-    });
-
-    if (confirmed) {
-      onRemoveMember(memberUserId);
+    if (!isEmailValid || isInvitePending) return;
+    try {
+      await onInvite(inviteEmail.trim(), inviteRole, customPermissions, inviteRole === "admin" ? [] : inviteSpaces, inviteJobTitle.trim() || undefined);
+      resetInviteForm();
+      setTab("members");
+    } catch {
+      /* error toast is shown by the caller */
     }
   };
 
-  const roles = [
-    { id: "admin", label: t("roles.admin"), desc: t("workspaceMembersModal.role_admin_desc") },
-    { id: "manager", label: t("roles.manager"), desc: t("workspaceMembersModal.role_manager_desc") },
-    { id: "member", label: t("roles.member"), desc: t("workspaceMembersModal.role_member_desc") },
-    { id: "guest", label: t("roles.guest"), desc: t("workspaceMembersModal.role_guest_desc") },
-  ] as const;
+  const handleRemoveMember = async (memberUserId: string, name: string) => {
+    if (!onRemoveMember) return;
+    const confirmed = await useConfirmStore.getState().show({
+      title: tr("إزالة عضو", "Remove member"),
+      message: tr(`هل تريد إزالة ${name} من مساحة العمل؟ لن يتمكن من الوصول للمهام بعد الآن.`, `Remove ${name} from this workspace? They will lose access to its tasks.`),
+      confirmText: tr("إزالة", "Remove"),
+      cancelText: tr("إلغاء", "Cancel"),
+      type: "danger",
+    });
+    if (confirmed) onRemoveMember(memberUserId);
+  };
+
+  const handleRoleSelect = async (userId: string, name: string, newRole: string) => {
+    const confirmed = await useConfirmStore.getState().show({
+      title: tr("تغيير الدور", "Change role"),
+      message: tr(
+        `سيتم تغيير دور ${name} إلى «${roleLabel(newRole, "ar")}» وتطبيق صلاحيات هذا الدور.`,
+        `${name} will become “${roleLabel(newRole, "en")}” with that role's default permissions.`
+      ),
+      confirmText: tr("تغيير", "Change"),
+      cancelText: tr("إلغاء", "Cancel"),
+    });
+    if (confirmed) onUpdateRole(userId, newRole);
+  };
+
+  const saveJobTitle = async (userId: string) => {
+    if (!onUpdateJobTitle) return;
+    setSavingJobFor(userId);
+    try {
+      await onUpdateJobTitle(userId, jobDraft.trim());
+      setEditingJobFor(null);
+    } finally {
+      setSavingJobFor(null);
+    }
+  };
+
+  const roles: Array<{ id: InviteRole; label: string; desc: string }> = [
+    { id: "admin", label: roleLabel("admin", lang), desc: tr("تحكم كامل: الأعضاء، الصلاحيات، الأقسام والإعدادات", "Full control: members, permissions, spaces and settings") },
+    { id: "manager", label: roleLabel("manager", lang), desc: tr("يدير المهام والأعمدة والتقارير داخل الأقسام", "Manages tasks, columns and reports in their spaces") },
+    { id: "member", label: roleLabel("member", lang), desc: tr("ينشئ المهام ويعمل عليها ويعلّق", "Creates, works on and comments on tasks") },
+    { id: "guest", label: roleLabel("guest", lang), desc: tr("مشاهدة فقط مع إمكانية التعليق", "View only, can comment") },
+  ];
 
   const permissionCategories = [
     {
       id: "tasks",
       title: t("workspaceMembersModal.taskOps", { defaultValue: "Task Operations" }),
       items: [
-        { key: "canCreateTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCreateTasks"), desc: t("workspaceMembersModal.perm_canCreateTasks_desc") },
-        { key: "canEditTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canEditTasks"), desc: t("workspaceMembersModal.perm_canEditTasks_desc") },
-        { key: "canDeleteTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteTasks"), desc: t("workspaceMembersModal.perm_canDeleteTasks_desc"), isDanger: true },
-        { key: "canChangeTaskStatus" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canChangeTaskStatus"), desc: t("workspaceMembersModal.perm_canChangeTaskStatus_desc") },
-        { key: "canAssignTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canAssignTasks"), desc: t("workspaceMembersModal.perm_canAssignTasks_desc") },
-        { key: "canCommentOnTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCommentOnTasks"), desc: t("workspaceMembersModal.perm_canCommentOnTasks_desc") },
-        { key: "canDeleteComments" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteComments"), desc: t("workspaceMembersModal.perm_canDeleteComments_desc"), isDanger: true },
+        { key: "canCreateTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCreateTasks") },
+        { key: "canEditTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canEditTasks") },
+        { key: "canDeleteTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteTasks"), isDanger: true },
+        { key: "canChangeTaskStatus" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canChangeTaskStatus") },
+        { key: "canAssignTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canAssignTasks") },
+        { key: "canCommentOnTasks" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCommentOnTasks") },
+        { key: "canDeleteComments" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteComments"), isDanger: true },
       ],
     },
     {
       id: "spaces",
       title: t("workspaceMembersModal.spaceOps", { defaultValue: "Spaces & Structure" }),
       items: [
-        { key: "canCreateSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCreateSpaces"), desc: t("workspaceMembersModal.perm_canCreateSpaces_desc") },
-        { key: "canManageSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageSpaces"), desc: t("workspaceMembersModal.perm_canManageSpaces_desc") },
-        { key: "canDeleteSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteSpaces"), desc: t("workspaceMembersModal.perm_canDeleteSpaces_desc"), isDanger: true },
-        { key: "canManageLists" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageLists"), desc: t("workspaceMembersModal.perm_canManageLists_desc") },
+        { key: "canCreateSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canCreateSpaces") },
+        { key: "canManageSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageSpaces") },
+        { key: "canDeleteSpaces" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteSpaces"), isDanger: true },
+        { key: "canManageLists" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageLists") },
       ],
     },
     {
       id: "team",
       title: t("workspaceMembersModal.teamOps", { defaultValue: "Team & Members" }),
       items: [
-        { key: "canInviteMembers" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canInviteMembers"), desc: t("workspaceMembersModal.perm_canInviteMembers_desc") },
-        { key: "canManageRoles" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageRoles"), desc: t("workspaceMembersModal.perm_canManageRoles_desc") },
-        { key: "canRemoveMembers" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canRemoveMembers"), desc: t("workspaceMembersModal.perm_canRemoveMembers_desc"), isDanger: true },
+        { key: "canInviteMembers" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canInviteMembers") },
+        { key: "canManageRoles" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageRoles") },
+        { key: "canRemoveMembers" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canRemoveMembers"), isDanger: true },
       ],
     },
     {
       id: "clients",
-      title: t("workspaceMembersModal.clientOps", { defaultValue: "Client Projects" }),
+      title: tr("مشاريع العملاء", "Client Projects"),
       items: [
-        { key: "canViewClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canViewClients"), desc: t("workspaceMembersModal.perm_canViewClients_desc") },
-        { key: "canManageClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageClients"), desc: t("workspaceMembersModal.perm_canManageClients_desc") },
-        { key: "canDeleteClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteClients"), desc: t("workspaceMembersModal.perm_canDeleteClients_desc"), isDanger: true },
+        { key: "canViewClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canViewClients") },
+        { key: "canManageClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageClients") },
+        { key: "canDeleteClients" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canDeleteClients"), isDanger: true },
       ],
     },
     {
       id: "analytics",
       title: t("workspaceMembersModal.analyticsOps", { defaultValue: "Reports & Goals" }),
       items: [
-        { key: "canViewReports" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canViewReports"), desc: t("workspaceMembersModal.perm_canViewReports_desc") },
-        { key: "canExportData" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canExportData"), desc: t("workspaceMembersModal.perm_canExportData_desc") },
-        { key: "canManageGoals" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageGoals"), desc: t("workspaceMembersModal.perm_canManageGoals_desc") },
+        { key: "canViewReports" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canViewReports") },
+        { key: "canExportData" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canExportData") },
+        { key: "canManageGoals" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageGoals") },
       ],
     },
     {
       id: "settings",
       title: t("workspaceMembersModal.settingsOps", { defaultValue: "Workspace Settings" }),
-      items: [
-        { key: "canManageWorkspaceSettings" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageWorkspaceSettings"), desc: t("workspaceMembersModal.perm_canManageWorkspaceSettings_desc") },
-      ],
+      items: [{ key: "canManageWorkspaceSettings" as keyof WorkspacePermissions, label: t("workspaceMembersModal.perm_canManageWorkspaceSettings") }],
     },
   ];
 
-  const handleToggleCategory = (categoryItems: { key: keyof WorkspacePermissions }[]) => {
-    const allEnabled = categoryItems.every((item) => customPermissions[item.key]);
-    setCustomPermissions((prev) => {
-      const next = { ...prev };
-      categoryItems.forEach((item) => {
-        next[item.key] = !allEnabled;
-      });
-      return next;
-    });
-  };
+  const totalPermissionsCount = permissionCategories.reduce((n, c) => n + c.items.length, 0);
+  const enabledPermissionsCount = permissionCategories.reduce((n, c) => n + c.items.filter((it) => customPermissions[it.key]).length, 0);
+  const allSpacesSelected = spaces.length > 0 && spaces.every((s) => inviteSpaces.includes(s._id));
 
-  const totalPermissionsCount = 21;
-  const enabledPermissionsCount = Object.values(customPermissions).filter(Boolean).length;
+  const labelCls = "block text-sm font-semibold text-zinc-800 dark:text-zinc-100 mb-1.5";
+  const inputCls =
+    "w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950/60 py-2.5 px-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors";
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 w-full max-w-3xl rounded-2xl p-5 sm:p-6 shadow-2xl space-y-5 max-h-[92vh] flex flex-col transition-theme my-auto">
-        
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="bg-white dark:bg-[#111014] border border-zinc-200 dark:border-zinc-800 w-full max-w-2xl rounded-2xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b dark:border-zinc-800 pb-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-              <UserPlus className="h-5 w-5" />
+        <div className="px-5 sm:px-6 pt-5 pb-0 shrink-0">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-300 flex items-center justify-center">
+                <Users className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-zinc-900 dark:text-white">{tr("فريق مساحة العمل", "Workspace team")}</h2>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  {tr("أضف أعضاء جدد، وحدّد المسمى الوظيفي والدور لكل شخص", "Add people and set each person's position and role")}
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white">
-                {t("workspaceMembersModal.title")}
-              </h2>
-              <p className="text-xs text-zinc-400">
-                {t("workspaceMembersModal.confirmRoleChange", {
-                  defaultValue: "Invite team members and manage their roles & permissions",
-                })}
-              </p>
-            </div>
+            <button
+              onClick={onClose}
+              title={tr("إغلاق", "Close")}
+              className="p-1.5 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+
+          {/* Tabs */}
+          <div className="flex gap-1 mt-5 border-b border-zinc-200 dark:border-zinc-800">
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setTab("invite")}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer ${
+                  tab === "invite" ? "border-purple-500 text-purple-700 dark:text-purple-300" : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                }`}
+              >
+                <UserPlus className="h-4 w-4" />
+                {tr("دعوة عضو", "Invite member")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTab("members")}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors cursor-pointer ${
+                tab === "members" ? "border-purple-500 text-purple-700 dark:text-purple-300" : "border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              {tr("الأعضاء", "Members")}
+              <span className="text-xs px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/5 text-zinc-500 dark:text-zinc-400">{members.length}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Content: Split Invite & Current Members */}
-        <div className="flex flex-col md:flex-row gap-6 overflow-hidden flex-1 min-h-0">
-          
-          {/* Left Side: Invite Form */}
-          <div className="flex-1 overflow-y-auto space-y-4 pr-1 text-start">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-              {t("workspaceMembersModal.inviteTab")}
-            </h3>
-
-            <form onSubmit={handleInviteSubmit} className="space-y-4">
-              {/* Email with autocomplete dropdown */}
-              <div className="space-y-1 relative">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  {t("inviteModal.labelEmail")}
-                </label>
-                <div className="relative">
-                  <input
-                    type="email"
-                    placeholder={t("inviteModal.placeholderEmail")}
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    onFocus={() => suggestedUsers.length > 0 && setShowSuggestions(true)}
-                    className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/40 py-2.5 px-3 pe-8 text-sm focus:outline-hidden focus:ring-2 focus:ring-purple-500/50 text-zinc-900 dark:text-zinc-100"
-                    required
-                  />
-                  {isSearchingUsers && (
-                    <div className="absolute inset-e-2.5 top-1/2 -translate-y-1/2 text-zinc-400">
-                      <Loader2 className="h-4 w-4 animate-spin" />
+        {/* ===================== INVITE TAB ===================== */}
+        {tab === "invite" && canManage ? (
+          <form onSubmit={handleInviteSubmit} className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
+              {/* 1. Who */}
+              <div ref={searchBoxRef} className="relative">
+                <label className={labelCls}>{tr("الشخص", "Person")}</label>
+                {selectedUser ? (
+                  <div className="flex items-center gap-3 p-3 rounded-xl border border-purple-500/40 bg-purple-500/5">
+                    <UserAvatar name={selectedUser.fullName} url={selectedUser.avatarUrl} seed={selectedUser._id} size="md" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{selectedUser.fullName}</p>
+                      <p className="text-xs text-zinc-500 truncate" dir="ltr">
+                        {selectedUser.email}
+                      </p>
                     </div>
-                  )}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedUser(null);
+                        setInviteEmail("");
+                      }}
+                      className="text-xs font-semibold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer"
+                    >
+                      {tr("تغيير", "Change")}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Search className="absolute top-1/2 -translate-y-1/2 start-3 h-4 w-4 text-zinc-400" />
+                    <input
+                      autoFocus
+                      type="text"
+                      placeholder={tr("ابحث بالاسم أو اكتب البريد الإلكتروني", "Search by name or type an email")}
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      onFocus={() => suggestedUsers.length > 0 && setShowSuggestions(true)}
+                      className={`${inputCls} ps-9 pe-9`}
+                    />
+                    {isSearchingUsers && <Loader2 className="absolute top-1/2 -translate-y-1/2 end-3 h-4 w-4 animate-spin text-zinc-400" />}
+                  </div>
+                )}
+                <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <Info className="h-3.5 w-3.5 shrink-0" />
+                  {tr("يجب أن يكون الشخص مسجلاً في المنصة أولاً.", "The person must already have an account on the platform.")}
+                </p>
 
-                {/* Suggestions dropdown */}
-                {showSuggestions && suggestedUsers.length > 0 && (
-                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white dark:bg-zinc-850 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-xl overflow-hidden max-h-48 overflow-y-auto divide-y dark:divide-zinc-800">
-                    <div className="px-3 py-1.5 text-[10px] font-bold text-zinc-400 uppercase bg-zinc-50 dark:bg-zinc-900/60">
-                      {t("workspaceMembersModal.quickAdd", { defaultValue: "Registered Users" })}
-                    </div>
-                    {suggestedUsers.map((u) => (
-                      <button
-                        key={u._id}
-                        type="button"
-                        onClick={() => handleSelectUser(u)}
-                        className="w-full flex items-center gap-2.5 p-2.5 text-start hover:bg-purple-50 dark:hover:bg-purple-950/20 transition-colors cursor-pointer"
-                      >
-                        <img
-                          src={u.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                          alt=""
-                          className="h-7 w-7 rounded-full bg-zinc-800 border shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200 truncate">
-                            {u.fullName}
-                          </p>
-                          <p className="text-[10px] text-zinc-400 truncate">{u.email}</p>
-                        </div>
-                      </button>
-                    ))}
+                {showSuggestions && !selectedUser && (
+                  <div className="absolute z-20 inset-x-0 top-[74px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl shadow-2xl overflow-hidden max-h-64 overflow-y-auto p-1">
+                    {suggestedUsers.length === 0 ? (
+                      <p className="text-sm text-zinc-500 text-center py-4">
+                        {isSearchingUsers ? tr("جارٍ البحث...", "Searching...") : tr("لا يوجد مستخدم مطابق خارج الفريق", "No matching user outside the team")}
+                      </p>
+                    ) : (
+                      suggestedUsers.map((u) => (
+                        <button
+                          key={u._id}
+                          type="button"
+                          onClick={() => handleSelectUser(u)}
+                          className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-start hover:bg-purple-500/10 cursor-pointer"
+                        >
+                          <UserAvatar name={u.fullName} url={u.avatarUrl} seed={u._id} size="sm" />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{u.fullName}</span>
+                            <span className="block text-xs text-zinc-500 truncate" dir="ltr">
+                              {u.email}
+                            </span>
+                          </span>
+                        </button>
+                      ))
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Role selection radio pills */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  {t("inviteModal.labelRole")}
+              {/* 2. Position */}
+              <div>
+                <label className={labelCls} htmlFor="invite-position">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Briefcase className="h-4 w-4 text-zinc-400" />
+                    {tr("المسمى الوظيفي (البوزيشن)", "Position / job title")}
+                  </span>
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <input
+                  id="invite-position"
+                  list="position-suggestions"
+                  type="text"
+                  maxLength={80}
+                  value={inviteJobTitle}
+                  onChange={(e) => setInviteJobTitle(e.target.value)}
+                  placeholder={tr("مثال: محرر فيديو، مصمم UI، مدير مشروع", "e.g. Video Editor, UI Designer, Project Manager")}
+                  className={inputCls}
+                />
+                <datalist id="position-suggestions">
+                  {positionSuggestions.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {POSITION_SUGGESTIONS[lang].slice(0, 6).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setInviteJobTitle(p)}
+                      className={`px-2.5 py-1 rounded-lg text-xs border transition-colors cursor-pointer ${
+                        inviteJobTitle === p
+                          ? "border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-300"
+                          : "border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3. Role */}
+              <div>
+                <label className={labelCls}>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Shield className="h-4 w-4 text-zinc-400" />
+                    {tr("الدور في مساحة العمل", "Role in this workspace")}
+                  </span>
+                </label>
+                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
                   {roles.map((r) => {
                     const isSelected = inviteRole === r.id;
                     return (
@@ -325,305 +528,323 @@ export const InviteMembersModal: React.FC<InviteMembersModalProps> = ({
                         key={r.id}
                         type="button"
                         onClick={() => handleRoleChange(r.id)}
-                        className={`p-2.5 rounded-xl border text-start transition-all cursor-pointer ${
-                          isSelected
-                            ? "border-purple-500 bg-purple-500/10 ring-1 ring-purple-500 text-purple-700 dark:text-purple-300 font-semibold"
-                            : "border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 text-zinc-700 dark:text-zinc-400 hover:border-zinc-300"
+                        className={`w-full flex items-center gap-3 px-3.5 py-3 text-start transition-colors cursor-pointer ${
+                          isSelected ? "bg-purple-500/10" : "hover:bg-zinc-50 dark:hover:bg-white/[0.03]"
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold">{r.label}</span>
-                          {isSelected && <Check className="h-3 w-3 text-purple-500" />}
-                        </div>
-                        <p className="text-[10px] text-zinc-400 line-clamp-1 mt-0.5">{r.desc}</p>
+                        <span
+                          className={`h-4.5 w-4.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            isSelected ? "border-purple-500" : "border-zinc-300 dark:border-zinc-600"
+                          }`}
+                        >
+                          {isSelected && <span className="h-2 w-2 rounded-full bg-purple-500" />}
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className={`block text-sm font-semibold ${isSelected ? "text-purple-700 dark:text-purple-300" : "text-zinc-900 dark:text-zinc-100"}`}>{r.label}</span>
+                          <span className="block text-xs text-zinc-500 dark:text-zinc-400">{r.desc}</span>
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Assigned Departments & Spaces */}
-              {spaces && spaces.length > 0 && inviteRole !== "admin" && (
-                <div className="space-y-2 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 bg-zinc-50/50 dark:bg-zinc-900/30">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                      {isAr ? "الأقسام والمساحات المصرح بها" : "Assigned Departments"}
-                    </label>
+              {/* 4. Spaces */}
+              {spaces.length > 0 && inviteRole !== "admin" && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className={`${labelCls} mb-0`}>{tr("الأقسام المسموح له بدخولها", "Spaces they can access")}</label>
                     <button
                       type="button"
-                      onClick={() => {
-                        const allIds = spaces.map((s) => s._id);
-                        const allSelected = allIds.every((id) => inviteSpaces.includes(id));
-                        setInviteSpaces(allSelected ? [] : allIds);
-                      }}
-                      className="text-[11px] text-purple-600 dark:text-purple-400 hover:underline cursor-pointer font-bold"
+                      onClick={() => setInviteSpaces(allSpacesSelected ? [] : spaces.map((s) => s._id))}
+                      className="text-xs font-semibold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer"
                     >
-                      {spaces.every((s) => inviteSpaces.includes(s._id))
-                        ? (isAr ? "إلغاء تحديد الكل" : "Deselect All")
-                        : (isAr ? "تحديد كل الأقسام" : "Select All")}
+                      {allSpacesSelected ? tr("إلغاء الكل", "Clear all") : tr("تحديد الكل", "Select all")}
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-2">
                     {spaces.map((sp) => {
                       const isChecked = inviteSpaces.includes(sp._id);
                       return (
                         <button
                           key={sp._id}
                           type="button"
-                          onClick={() => {
-                            setInviteSpaces((prev) =>
-                              prev.includes(sp._id) ? prev.filter((id) => id !== sp._id) : [...prev, sp._id]
-                            );
-                          }}
-                          className={`flex items-center justify-between p-2 rounded-lg border text-start transition-all cursor-pointer ${
+                          onClick={() => setInviteSpaces((prev) => (prev.includes(sp._id) ? prev.filter((id) => id !== sp._id) : [...prev, sp._id]))}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors cursor-pointer ${
                             isChecked
-                              ? "border-purple-500/50 bg-purple-500/10 text-zinc-900 dark:text-zinc-100"
-                              : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400"
+                              ? "border-purple-500/60 bg-purple-500/10 text-zinc-900 dark:text-zinc-100"
+                              : "border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-600"
                           }`}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div
-                              className="h-2 w-2 rounded-full shrink-0"
-                              style={{ backgroundColor: sp.color || "#b57ede" }}
-                            />
-                            <span className="text-[11px] font-semibold truncate">{sp.name}</span>
-                          </div>
-                          <div
-                            className={`h-3.5 w-3.5 rounded border flex items-center justify-center shrink-0 ${
-                              isChecked
-                                ? "bg-purple-600 border-purple-600 text-white"
-                                : "border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-                            }`}
-                          >
-                            {isChecked && <Check className="h-2.5 w-2.5 stroke-3" />}
-                          </div>
+                          <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: sp.color || "#b57ede" }} />
+                          {sp.name}
+                          {isChecked && <Check className="h-3.5 w-3.5 text-purple-600 dark:text-purple-300" />}
                         </button>
                       );
                     })}
                   </div>
+                  {inviteSpaces.length === 0 && (
+                    <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                      {tr("لم تختر أي قسم: لن يرى العضو إلا الأقسام العامة.", "No space selected: they will only see public spaces.")}
+                    </p>
+                  )}
                 </div>
               )}
 
-              {/* Advanced Permissions Accordion */}
-              <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+              {/* 5. Advanced permissions */}
+              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setShowAdvancedPermissions(!showAdvancedPermissions)}
-                  className="w-full flex items-center justify-between p-2.5 bg-zinc-50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-white/[0.03] cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <Sliders className="h-3.5 w-3.5 text-purple-500" />
-                    <span>{t("workspaceMembersModal.customizePermissions", { defaultValue: "Customize Permissions" })}</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 font-mono font-bold">
-                      {enabledPermissionsCount} / {totalPermissionsCount}
+                  <span className="flex items-center gap-2">
+                    <Sliders className="h-4 w-4 text-zinc-400" />
+                    {tr("تخصيص الصلاحيات (اختياري)", "Customize permissions (optional)")}
+                    <span className="text-xs px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-700 dark:text-purple-300 tabular-nums">
+                      {enabledPermissionsCount}/{totalPermissionsCount}
                     </span>
-                  </div>
-                  {showAdvancedPermissions ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform ${showAdvancedPermissions ? "rotate-180" : ""}`} />
                 </button>
-
                 {showAdvancedPermissions && (
-                  <div className="p-3 bg-white dark:bg-zinc-950/30 space-y-3.5 border-t dark:border-zinc-800">
-                    {/* Bulk select / deselect all */}
-                    <div className="flex items-center justify-between text-[11px] pb-1 border-b dark:border-zinc-800/60">
-                      <span className="text-zinc-500">
-                        {enabledPermissionsCount} {t("workspaceMembersModal.enabled", { defaultValue: "enabled" })}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = { ...customPermissions };
-                            Object.keys(next).forEach((k) => {
-                              next[k as keyof WorkspacePermissions] = true;
-                            });
-                            setCustomPermissions(next);
-                          }}
-                          className="text-purple-600 dark:text-purple-400 hover:underline font-semibold cursor-pointer"
-                        >
-                          {t("common.selectAll", { defaultValue: "تحديد الكل" })}
-                        </button>
-                        <span className="text-zinc-300 dark:text-zinc-700">|</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = { ...customPermissions };
-                            Object.keys(next).forEach((k) => {
-                              next[k as keyof WorkspacePermissions] = false;
-                            });
-                            setCustomPermissions(next);
-                          }}
-                          className="text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 hover:underline font-semibold cursor-pointer"
-                        >
-                          {t("common.deselectAll", { defaultValue: "إلغاء التحديد" })}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="max-h-64 overflow-y-auto space-y-3 pe-1 custom-scrollbar">
-                      {permissionCategories.map((category) => {
-                        const allCatEnabled = category.items.every((it) => customPermissions[it.key]);
-                        return (
-                          <div key={category.id} className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-                                {category.title}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleCategory(category.items)}
-                                className="text-[10px] text-purple-600 dark:text-purple-400 hover:underline font-semibold cursor-pointer"
-                              >
-                                {allCatEnabled
-                                  ? t("common.deselectAll", { defaultValue: "إلغاء" })
-                                  : t("common.selectAll", { defaultValue: "تحديد الكل" })}
-                              </button>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                              {category.items.map((p) => {
-                                const enabled = customPermissions[p.key];
-                                return (
-                                <button
+                  <div className="px-3.5 pb-4 pt-1 space-y-4 border-t border-zinc-200 dark:border-zinc-800">
+                    {permissionCategories.map((category) => {
+                      const allCatEnabled = category.items.every((it) => customPermissions[it.key]);
+                      return (
+                        <div key={category.id}>
+                          <div className="flex items-center justify-between mt-3 mb-1.5">
+                            <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{category.title}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCustomPermissions((prev) => {
+                                  const next = { ...prev };
+                                  category.items.forEach((it) => (next[it.key] = !allCatEnabled));
+                                  return next;
+                                })
+                              }
+                              className="text-xs text-purple-700 dark:text-purple-300 hover:underline cursor-pointer"
+                            >
+                              {allCatEnabled ? tr("إلغاء الكل", "Clear") : tr("تحديد الكل", "All")}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {category.items.map((p: any) => {
+                              const enabled = customPermissions[p.key as keyof WorkspacePermissions];
+                              return (
+                                <label
                                   key={p.key}
-                                  type="button"
-                                  onClick={() => handleTogglePermission(p.key)}
-                                  title={`${p.label}${p.desc ? ` - ${p.desc}` : ""}`}
-                                  className={`group relative flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer select-none transition-all hover:shadow-xs w-full text-start ${
+                                  className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-sm cursor-pointer select-none transition-colors ${
                                     enabled
                                       ? p.isDanger
-                                        ? "bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-400 font-semibold"
-                                        : "bg-purple-50/50 dark:bg-purple-950/20 border-purple-500/30 text-purple-700 dark:text-purple-300 font-semibold"
-                                      : "bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-zinc-300 dark:hover:border-zinc-700"
+                                        ? "border-red-500/40 bg-red-500/5 text-red-700 dark:text-red-300"
+                                        : "border-purple-500/40 bg-purple-500/5 text-zinc-900 dark:text-zinc-100"
+                                      : "border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400"
                                   }`}
                                 >
-                                  <span className="flex-1 pe-2 text-start leading-snug wrap-break-word text-[11px] font-medium">
-                                    {p.label}
-                                  </span>
-                                  <div
-                                    className={`h-4 w-4 rounded flex items-center justify-center shrink-0 border transition-all ${
-                                      enabled
-                                        ? p.isDanger
-                                          ? "bg-red-600 border-red-600 text-white"
-                                          : "bg-purple-600 border-purple-600 text-white"
-                                        : "border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-                                    }`}
-                                  >
-                                    {enabled && <Check className="h-3 w-3 stroke-3" />}
-                                  </div>
-                                </button>
-                                );
-                              })}
-                            </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={!!enabled}
+                                    onChange={() => handleTogglePermission(p.key)}
+                                    className={`h-4 w-4 rounded cursor-pointer ${p.isDanger ? "accent-red-600" : "accent-purple-600"}`}
+                                  />
+                                  <span className="leading-snug">{p.label}</span>
+                                </label>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Submit button */}
+            {/* Footer */}
+            <div className="shrink-0 flex items-center justify-end gap-2 px-5 sm:px-6 py-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-black/20">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
+              >
+                {tr("إلغاء", "Cancel")}
+              </button>
               <button
                 type="submit"
-                disabled={isInvitePending}
-                className="w-full bg-purple-600 hover:bg-purple-700 py-2.5 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer shadow-purple-500/25"
+                disabled={isInvitePending || !isEmailValid}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-lg shadow-purple-600/20 cursor-pointer"
               >
-                {isInvitePending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
-                <span>{t("inviteModal.btnSubmit")}</span>
+                {isInvitePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                {tr("إضافة للفريق", "Add to team")}
               </button>
-            </form>
-          </div>
-
-          {/* Divider */}
-          <div className="hidden md:block w-px bg-zinc-200 dark:border-zinc-800" />
-
-          {/* Right Side: Current Workspace Members */}
-          <div className="flex-1 flex flex-col min-h-0 text-start">
-            <div className="flex items-center justify-between mb-3 shrink-0">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                {t("workspaceMembersModal.membersTab")} ({members.length})
-              </h3>
             </div>
+          </form>
+        ) : (
+          /* ===================== MEMBERS TAB ===================== */
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div className="px-5 sm:px-6 pt-4 pb-2 shrink-0">
+              <div className="relative">
+                <Search className="absolute top-1/2 -translate-y-1/2 start-3 h-4 w-4 text-zinc-400" />
+                <input
+                  type="text"
+                  value={memberSearch}
+                  onChange={(e) => setMemberSearch(e.target.value)}
+                  placeholder={tr("ابحث بالاسم، البريد أو المسمى الوظيفي...", "Search by name, email or position...")}
+                  className={`${inputCls} ps-9`}
+                />
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 pb-5 pt-2">
+              {filteredMembers.length === 0 ? (
+                <p className="text-sm text-zinc-500 text-center py-10">{tr("لا يوجد أعضاء مطابقون", "No matching members")}</p>
+              ) : (
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                  {filteredMembers.map((m: any) => {
+                    const memberUserId = m.userId?._id || m.userId;
+                    const isOwner = m.role === "owner";
+                    const isSelf = memberUserId === currentUserId;
+                    const canEditRole = canManage && !isOwner && !isSelf;
+                    const canEditJob = !!onUpdateJobTitle && (canManage || isSelf);
+                    const isEditingJob = editingJobFor === memberUserId;
 
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
-              {members.map((m: any) => {
-                const isOwner = m.role === "owner";
-                const isSelf = (m.userId?._id || m.userId) === currentUserId;
-                const canEdit = ["owner", "admin"].includes(currentUserRole) && !isOwner && !isSelf;
+                    return (
+                      <div key={m._id} className="flex flex-wrap sm:flex-nowrap items-center gap-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => onOpenProfile?.(memberUserId)}
+                          className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer group"
+                          title={tr("عرض الملف الشخصي", "View profile")}
+                        >
+                          <UserAvatar name={m.userId?.fullName} url={m.userId?.avatarUrl} seed={memberUserId} size="md" />
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5">
+                              <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate group-hover:underline">{m.userId?.fullName}</span>
+                              {isSelf && <span className="text-[11px] px-1.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300">{tr("أنت", "You")}</span>}
+                              {onOpenProfile && <ExternalLink className="h-3 w-3 text-zinc-400 opacity-0 group-hover:opacity-100" />}
+                            </span>
+                            {!isEditingJob && (
+                              <span className={`block text-xs truncate ${m.userId?.jobTitle ? "text-zinc-600 dark:text-zinc-300" : "text-zinc-400 italic"}`}>
+                                {m.userId?.jobTitle || tr("بدون مسمى وظيفي", "No position set")}
+                              </span>
+                            )}
+                            <span className="block text-xs text-zinc-400 truncate" dir="ltr" style={{ textAlign: isAr ? "right" : "left" }}>
+                              {m.userId?.email}
+                            </span>
+                          </span>
+                        </button>
 
-                return (
-                  <div
-                    key={m._id}
-                    className="flex items-center justify-between p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/50 dark:bg-zinc-900/20"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={m.userId?.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                        alt="avatar"
-                        className="h-8 w-8 rounded-full bg-zinc-800 border shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold truncate text-zinc-800 dark:text-zinc-200">
-                          {m.userId?.fullName} {isSelf && <span className="text-[10px] text-purple-500 font-semibold">(You)</span>}
-                        </p>
-                        <p className="text-[10px] text-zinc-400 truncate">{m.userId?.email}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 ms-2">
-                      {canEdit ? (
-                        <>
-                          <select
-                            value={m.role}
-                            onChange={async (e) => {
-                              const newRole = e.target.value;
-                              const confirmed = await useConfirmStore.getState().show({
-                                title: t("workspaceMembersModal.confirmRoleChangeTitle", { defaultValue: "Change Member Role" }),
-                                message: t("workspaceMembersModal.confirmRoleChange"),
-                                confirmText: t("common.save", { defaultValue: "Save" }),
-                                cancelText: t("common.cancel", { defaultValue: "Cancel" }),
-                              });
-                              if (confirmed) {
-                                onUpdateRole(m.userId?._id || (m.userId as any), newRole);
-                              }
-                            }}
-                            className="bg-white dark:bg-zinc-850 border border-zinc-250 dark:border-zinc-700 rounded-lg py-1 px-1.5 text-[10px] font-bold focus:ring-1 focus:ring-purple-500 cursor-pointer text-zinc-900 dark:text-zinc-100"
-                          >
-                            <option value="admin">{t("roles.admin")}</option>
-                            <option value="manager">{t("roles.manager")}</option>
-                            <option value="member">{t("roles.member")}</option>
-                            <option value="guest">{t("roles.guest")}</option>
-                          </select>
-
-                          {onRemoveMember && (
+                        {isEditingJob ? (
+                          <div className="flex items-center gap-1.5 w-full sm:w-auto order-last sm:order-none">
+                            <input
+                              autoFocus
+                              list="position-suggestions-members"
+                              value={jobDraft}
+                              maxLength={80}
+                              onChange={(e) => setJobDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveJobTitle(memberUserId);
+                                if (e.key === "Escape") {
+                                  e.stopPropagation();
+                                  setEditingJobFor(null);
+                                }
+                              }}
+                              placeholder={tr("المسمى الوظيفي", "Position")}
+                              className="flex-1 sm:w-48 rounded-lg border border-purple-500/60 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-sm text-zinc-900 dark:text-zinc-100 outline-none"
+                            />
                             <button
                               type="button"
-                              onClick={() => handleRemoveMember(m.userId?._id || (m.userId as any))}
-                              title={t("workspaceMembersModal.removeMember", { defaultValue: "Remove" })}
-                              className="p-1 text-zinc-400 hover:text-red-500 rounded-md hover:bg-red-500/10 transition-colors cursor-pointer"
+                              onClick={() => saveJobTitle(memberUserId)}
+                              disabled={savingJobFor === memberUserId}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-lg bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+                              title={tr("حفظ", "Save")}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              {savingJobFor === memberUserId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                             </button>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-200/60 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize">
-                          {t(`roles.${m.role}`)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                            <button
+                              type="button"
+                              onClick={() => setEditingJobFor(null)}
+                              className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
+                              title={tr("إلغاء", "Cancel")}
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {canEditJob && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingJobFor(memberUserId);
+                                  setJobDraft(m.userId?.jobTitle || "");
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-500/10 cursor-pointer"
+                                title={tr("تعديل المسمى الوظيفي", "Edit position")}
+                              >
+                                <PenLine className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">{tr("المسمى", "Position")}</span>
+                              </button>
+                            )}
+                            {canEditRole ? (
+                              <select
+                                value={m.role}
+                                onChange={(e) => handleRoleSelect(memberUserId, m.userId?.fullName, e.target.value)}
+                                className="rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 py-1.5 px-2 text-xs font-semibold text-zinc-800 dark:text-zinc-100 cursor-pointer outline-none focus:border-purple-500"
+                              >
+                                {(["admin", "manager", "member", "guest"] as const).map((r) => (
+                                  <option key={r} value={r}>
+                                    {roleLabel(r, lang)}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span
+                                className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
+                                  isOwner ? "bg-amber-500/15 text-amber-700 dark:text-amber-400" : "bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-300"
+                                }`}
+                              >
+                                {roleLabel(m.role, lang)}
+                              </span>
+                            )}
+                            {canEditRole && onRemoveMember && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMember(memberUserId, m.userId?.fullName)}
+                                title={tr("إزالة من الفريق", "Remove from team")}
+                                className="p-1.5 text-zinc-400 hover:text-red-500 rounded-lg hover:bg-red-500/10 cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <datalist id="position-suggestions-members">
+                {positionSuggestions.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
             </div>
+            {canManage && (
+              <div className="shrink-0 px-5 sm:px-6 py-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setTab("invite")}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold cursor-pointer"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  {tr("دعوة عضو جديد", "Invite someone")}
+                </button>
+              </div>
+            )}
           </div>
-
-        </div>
-
+        )}
       </div>
     </div>
   );

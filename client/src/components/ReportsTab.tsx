@@ -1,4 +1,6 @@
 import React, { useRef, useState } from "react";
+import { UserAvatar } from "./UserAvatar";
+import { richTextToPlain } from "../utils/richText";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -295,7 +297,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                               </span>
                             </div>
                             {t.description && (
-                              <p className="text-[11px] text-zinc-500 mt-1">{t.description}</p>
+                              <p className="text-[11px] text-zinc-500 mt-1">{richTextToPlain(t.description)}</p>
                             )}
                             
                             {/* Checklists */}
@@ -395,11 +397,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                       <div key={idx} className="space-y-1.5 text-xs text-start">
                         <div className="flex justify-between items-center font-semibold">
                           <div className="flex items-center gap-2">
-                            <img
-                              src={m.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                              alt={m.fullName}
-                              className="h-5 w-5 rounded-full border bg-zinc-800 dark:border-zinc-800"
-                            />
+                            <UserAvatar name={m.fullName} url={m.avatarUrl} size="xs" />
                             <span className="truncate max-w-[120px] text-zinc-700 dark:text-zinc-300">{m.fullName}</span>
                           </div>
                           <span className="font-extrabold text-purple-650 dark:text-purple-400">{m.hours}h</span>
@@ -455,11 +453,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                           </td>
                           <td className="py-3 px-2 text-start">
                             <div className="flex items-center gap-1.5">
-                              <img
-                                src={member.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                                alt="Avatar"
-                                className="h-4.5 w-4.5 rounded-full border bg-zinc-800"
-                              />
+                              <UserAvatar name={member.fullName} url={member.avatarUrl} size="xs" />
                               <span className="truncate max-w-[90px]">{member.fullName}</span>
                             </div>
                           </td>
@@ -594,7 +588,7 @@ export const ReportsTab: React.FC<ReportsTabProps> = ({
                                   </div>
                                 )}
                               </td>
-                              <td style={{ padding: "8px 6px", color: "#4b5563", verticalAlign: "top" }}>{t.description || "-"}</td>
+                              <td style={{ padding: "8px 6px", color: "#4b5563", verticalAlign: "top" }}>{richTextToPlain(t.description) || "-"}</td>
                               <td style={{ padding: "8px 6px", textAlign: "center", verticalAlign: "top" }}>
                                 <span style={{
                                   fontSize: "9px",

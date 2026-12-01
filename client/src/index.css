@@ -1,11 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Tajawal:wght@300;400;500;700;800;900&display=swap');
-
+/* Fonts are loaded once from index.html: Plus Jakarta Sans (Latin) + IBM Plex Sans Arabic (Arabic) */
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Cairo', 'Tajawal', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Latin glyphs use Plus Jakarta Sans; Arabic glyphs fall through to IBM Plex Sans Arabic */
+  --font-sans: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Arabic inside monospace text falls back to Plex Arabic instead of a system font */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'IBM Plex Sans Arabic', monospace;
 
   /* Arab Pro Primary Purple Scale centered on #b57ede */
   --color-primary-50: #faf5ff;
@@ -63,7 +65,7 @@
   html, body {
     background-color: #f8fafc;
     color: #0f172a;
-    font-family: 'Cairo', 'Tajawal', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
@@ -82,11 +84,11 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #000000;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2b1842;
+  background: #d4d4d8;
   border-radius: 4px;
 }
 
@@ -171,3 +173,119 @@
 .bg-radial-emerald {
   background: radial-gradient(circle at 100% 100%, rgba(3, 30, 25, 0.6) 0%, rgba(0, 0, 0, 0.95) 70%);
 }
+
+/* ------------------------------------------------------------------ */
+/* Rich text (task descriptions, comments) — shared by editor + viewer */
+/* ------------------------------------------------------------------ */
+.rich-content {
+  line-height: 1.75;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  color: #27272a;
+}
+.dark .rich-content {
+  color: #e4e4e7;
+}
+.rich-content > * + * {
+  margin-top: 0.5rem;
+}
+/* Each paragraph picks its own direction (Arabic vs English) — but not list items,
+   whose text must stay next to the list's bullet */
+.rich-content p,
+.rich-content h1,
+.rich-content h2,
+.rich-content h3,
+.rich-content h4,
+.rich-content blockquote {
+  unicode-bidi: plaintext;
+}
+.rich-content h1 { font-size: 1.375rem; font-weight: 700; line-height: 1.4; margin-top: 0.75rem; }
+.rich-content h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.45; margin-top: 0.75rem; }
+.rich-content h3 { font-size: 1.05rem; font-weight: 600; line-height: 1.5; margin-top: 0.5rem; }
+.rich-content h4 { font-size: 0.95rem; font-weight: 600; }
+.rich-content b,
+.rich-content strong { font-weight: 700; }
+.rich-content ul,
+.rich-content ol {
+  padding-inline-start: 1.5rem;
+}
+.rich-content ul { list-style: disc; }
+.rich-content ol { list-style: decimal; }
+.rich-content li + li { margin-top: 0.2rem; }
+.rich-content li::marker { color: #b57ede; }
+.rich-content blockquote {
+  border-inline-start: 3px solid #b57ede;
+  padding: 0.35rem 0.85rem;
+  background: rgba(181, 126, 222, 0.08);
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: inherit;
+}
+[dir="rtl"] .rich-content blockquote { border-radius: 0.5rem 0 0 0.5rem; }
+.rich-content pre {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  padding: 0.75rem 1rem;
+  border-radius: 0.6rem;
+  white-space: pre-wrap;
+  direction: ltr;
+  text-align: left;
+}
+.dark .rich-content pre {
+  background: #0c0a12;
+  border-color: #27272a;
+}
+.rich-content code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: rgba(181, 126, 222, 0.12);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.35rem;
+}
+.rich-content pre code { background: transparent; padding: 0; }
+.rich-content a {
+  color: #9e59d2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dark .rich-content a { color: #ca8def; }
+.rich-content a:hover { color: #b57ede; }
+.rich-content img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  height: auto;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(127, 127, 140, 0.25);
+  margin: 0.35rem 0;
+  cursor: zoom-in;
+}
+.rich-editable img { cursor: default; }
+.rich-content hr {
+  border: none;
+  border-top: 1px solid rgba(127, 127, 140, 0.3);
+  margin: 1rem 0;
+}
+.rich-content .mention {
+  display: inline;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding: 0.05rem 0.4rem;
+  margin: 0 0.05rem;
+  border-radius: 0.4rem;
+  background: rgba(181, 126, 222, 0.16);
+  color: #843ec0;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  unicode-bidi: isolate;
+}
+.dark .rich-content .mention { color: #d8b4fe; }
+.rich-content .mention-me {
+  background: rgba(250, 204, 21, 0.2);
+  color: #a16207;
+}
+.dark .rich-content .mention-me { color: #fde047; }
+.rich-editable:focus { outline: none; }
+.rich-editable .mention { cursor: default; }

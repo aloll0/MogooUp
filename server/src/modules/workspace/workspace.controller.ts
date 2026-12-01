@@ -66,13 +66,23 @@ export class WorkspaceController {
     }
   };
 
+  getMemberProfile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { workspaceId, userId: targetUserId } = req.params;
+      const profile = await workspaceService.getMemberProfile(workspaceId, targetUserId, req.user!.userId);
+      res.status(200).json({ success: true, data: profile });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   invite = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { workspaceId } = req.params;
-      const { email, role, permissions, allowedSpaces } = req.body;
+      const { email, role, permissions, allowedSpaces, jobTitle } = req.body;
       const userId = req.user!.userId;
       
-      const membership = await workspaceService.inviteMember(workspaceId, email, role, userId, permissions, allowedSpaces);
+      const membership = await workspaceService.inviteMember(workspaceId, email, role, userId, permissions, allowedSpaces, jobTitle);
       
       res.status(200).json({
         success: true,
@@ -87,8 +97,18 @@ export class WorkspaceController {
   updateMemberRole = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { workspaceId } = req.params;
-      const { userId: targetUserId, role, permissions, allowedSpaces } = req.body;
+      const { userId: targetUserId, role, permissions, allowedSpaces, jobTitle } = req.body;
       const requestorId = req.user!.userId;
+
+      // Position-only update (no role/permission change)
+      const onlyJobTitle = jobTitle !== undefined && role === undefined && permissions === undefined && allowedSpaces === undefined;
+      if (jobTitle !== undefined) {
+        await workspaceService.setMemberJobTitle(workspaceId, targetUserId, requestorId, jobTitle);
+      }
+      if (onlyJobTitle) {
+        res.status(200).json({ success: true, message: "Member position updated successfully", data: {} });
+        return;
+      }
       
       const membership = await workspaceService.updateMemberRoleAndPermissions(
         workspaceId,

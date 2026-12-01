@@ -129,13 +129,117 @@ export class WorkspaceService {
     return workspaceRepository.findWorkspaceMembers(workspaceId);
   }
 
+  /**
+   * Public profile of a workspace member: who they are, their position, and what
+   * they are working on in this workspace.
+   */
+  async getMemberProfile(workspaceId: string, targetUserId: string, requestorId: string) {
+    if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
+      throw new NotFoundError("User not found");
+    }
+    const requestor = await mongoose.model("User").findById(requestorId).lean().exec() as any;
+    const isSysAdmin = requestor?.isSystemAdmin;
+    const requestorMembership = await workspaceRepository.findMembership(workspaceId, requestorId);
+    if (!isSysAdmin && (!requestorMembership || requestorMembership.status !== "active")) {
+      throw new ForbiddenError("Access denied. You are not a member of this workspace.");
+    }
+
+    const targetUser = await mongoose
+      .model("User")
+      .findById(targetUserId, "fullName email avatarUrl phoneNumber jobTitle bio skills isSystemAdmin createdAt")
+      .lean()
+      .exec() as any;
+    if (!targetUser) {
+      throw new NotFoundError("User not found");
+    }
+
+    const workspaceObjId = new mongoose.Types.ObjectId(workspaceId);
+    const targetObjId = new mongoose.Types.ObjectId(targetUserId);
+    const targetMembership = await mongoose
+      .model("Membership")
+      .findOne({ workspaceId: workspaceObjId, userId: targetObjId })
+      .lean()
+      .exec() as any;
+    if (!targetMembership && targetUserId !== requestorId && !targetUser.isSystemAdmin) {
+      throw new NotFoundError("This person is not a member of this workspace");
+    }
+
+    const TaskModel = mongoose.model("Task");
+    const baseFilter = { workspaceId: workspaceObjId, assignees: targetObjId, deleted: { $ne: true } };
+    const now = new Date();
+    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+    const [total, done, inProgress, inReview, overdue, doneLast30, recentTasks] = await Promise.all([
+      TaskModel.countDocuments(baseFilter),
+      TaskModel.countDocuments({ ...baseFilter, status: "done" }),
+      TaskModel.countDocuments({ ...baseFilter, status: "in-progress" }),
+      TaskModel.countDocuments({ ...baseFilter, status: { $in: ["review", "revision-requested"] } }),
+      TaskModel.countDocuments({ ...baseFilter, status: { $nin: ["done", "cancelled"] }, dueDate: { $lt: now } }),
+      TaskModel.countDocuments({ ...baseFilter, status: "done", updatedAt: { $gte: monthAgo } }),
+      TaskModel.find(baseFilter, "title status priority dueDate spaceId listId updatedAt")
+        .sort({ updatedAt: -1 })
+        .limit(12)
+        .lean()
+        .exec(),
+    ]);
+
+    return {
+      user: {
+        _id: targetUser._id,
+        fullName: targetUser.fullName,
+        email: targetUser.email,
+        avatarUrl: targetUser.avatarUrl || "",
+        phoneNumber: targetUser.phoneNumber || "",
+        jobTitle: targetUser.jobTitle || "",
+        bio: targetUser.bio || "",
+        skills: targetUser.skills || [],
+        createdAt: targetUser.createdAt,
+      },
+      membership: targetMembership
+        ? { role: targetMembership.role, status: targetMembership.status, joinedAt: targetMembership.createdAt }
+        : { role: targetUser.isSystemAdmin ? "owner" : "member", status: "active", joinedAt: targetUser.createdAt },
+      stats: {
+        total,
+        done,
+        inProgress,
+        inReview,
+        overdue,
+        open: Math.max(0, total - done),
+        doneLast30,
+        completionRate: total > 0 ? Math.round((done / total) * 100) : 0,
+      },
+      recentTasks,
+    };
+  }
+
+  /** Workspace owners/admins (or the person themself) can set someone's position. */
+  async setMemberJobTitle(workspaceId: string, targetUserId: string, requestorId: string, jobTitle: string) {
+    if (targetUserId !== requestorId) {
+      const requestor = await mongoose.model("User").findById(requestorId).lean().exec() as any;
+      const requestorMembership = await workspaceRepository.findMembership(workspaceId, requestorId);
+      const canManage = requestor?.isSystemAdmin || (requestorMembership && ["owner", "admin"].includes(requestorMembership.role));
+      if (!canManage) {
+        throw new ForbiddenError("Only workspace owners or admins can change a member's position");
+      }
+      const targetMembership = await workspaceRepository.findMembership(workspaceId, targetUserId);
+      if (!targetMembership) {
+        throw new NotFoundError("Member not found in workspace");
+      }
+    }
+    await mongoose.model("User").updateOne(
+      { _id: new mongoose.Types.ObjectId(targetUserId) },
+      { $set: { jobTitle: (jobTitle || "").trim().slice(0, 80) } }
+    );
+  }
+
   async inviteMember(
     workspaceId: string,
     email: string,
     role: WorkspaceRole,
     inviterId: string,
     customPermissions?: Partial<IWorkspacePermissions>,
-    allowedSpaces?: string[]
+    allowedSpaces?: string[],
+    jobTitle?: string
   ): Promise<IMembership> {
     // 1. Validate inviter is Owner or Admin or has canInviteMembers permission or is system admin
     const user = await mongoose.model("User").findById(inviterId);
@@ -187,6 +291,10 @@ export class WorkspaceService {
         { _id: { $in: spaceObjIds }, workspaceId: new mongoose.Types.ObjectId(workspaceId) },
         { $addToSet: { allowedMembers: targetUser._id } }
       );
+    }
+
+    if (jobTitle && jobTitle.trim()) {
+      await mongoose.model("User").updateOne({ _id: targetUser._id }, { $set: { jobTitle: jobTitle.trim().slice(0, 80) } });
     }
 
     return newMembership;

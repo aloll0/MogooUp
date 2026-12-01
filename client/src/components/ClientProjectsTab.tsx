@@ -1056,7 +1056,7 @@ export const ClientProjectsTab: React.FC<ClientProjectsTabProps> = ({
               minHeight: "280mm",
               display: "flex",
               flexDirection: "column",
-              fontFamily: isAr ? "'Cairo', 'Segoe UI', Tahoma, Geneva, sans-serif" : "'Inter', sans-serif",
+              fontFamily: isAr ? "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, Geneva, sans-serif" : "'Inter', sans-serif",
               direction: isAr ? "rtl" : "ltr",
               textAlign: isAr ? "right" : "left",
               boxSizing: "border-box"

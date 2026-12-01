@@ -63,12 +63,16 @@ export const createTaskSchema = z.object({
 export const updateTaskSchema = z.object({
   body: z.object({
     listId: z.string().regex(objectIdRegex, "Invalid List ID format").optional(),
+    // Used by "transfer department" to move a task to another space / workspace
+    workspaceId: z.string().regex(objectIdRegex, "Invalid Workspace ID format").optional(),
+    spaceId: z.string().regex(objectIdRegex, "Invalid Space ID format").optional(),
     title: z
       .string()
       .min(2, "Task title must be at least 2 characters long")
       .max(100, "Task title must be less than 100 characters")
       .optional(),
     description: z.string().optional(),
+    coverImage: z.string().nullable().optional(),
     status: z.string().optional(),
     priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
     assignees: z.array(z.string().regex(objectIdRegex, "Invalid User ID in assignees")).optional(),

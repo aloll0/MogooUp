@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { X, Loader2, Calendar, Sparkles, LayoutList, AlignLeft } from "lucide-react";
+import { RichTextEditor } from "./editor/RichTextEditor";
+import type { MentionCandidate } from "./editor/RichTextEditor";
+import { sanitizeHtml, isRichTextEmpty } from "../utils/richText";
 
 interface CreateTaskModalProps {
   isOpen: boolean;
@@ -15,6 +18,8 @@ interface CreateTaskModalProps {
   isPending: boolean;
   lists?: any[];
   defaultListId?: string;
+  /** Workspace members, for @mentions in the description */
+  members?: any[];
 }
 
 export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
@@ -24,6 +29,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   isPending,
   lists = [],
   defaultListId,
+  members = [],
 }) => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === "ar";
@@ -46,6 +52,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
   if (!isOpen) return null;
 
+  const mentionCandidates: MentionCandidate[] = members
+    .filter((m: any) => m?.userId?._id)
+    .map((m: any) => ({ _id: m.userId._id, fullName: m.userId.fullName, email: m.userId.email, avatarUrl: m.userId.avatarUrl, jobTitle: m.userId.jobTitle }));
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) return;
@@ -53,7 +63,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     onSubmit({
       listId: selectedListId || defaultListId || lists[0]?._id,
       title: newTaskTitle.trim(),
-      description: newTaskDesc.trim(),
+      description: isRichTextEmpty(newTaskDesc) ? "" : sanitizeHtml(newTaskDesc),
       priority: newTaskPriority,
       dueDate: dueDateStr ? new Date(dueDateStr).toISOString() : undefined,
     });
@@ -98,7 +108,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div className="bg-[#0b0614] border border-[#2d184a] text-white w-full max-w-lg rounded-2xl p-6 sm:p-7 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(181,126,222,0.15)] space-y-5 my-auto animate-in fade-in zoom-in-95 duration-200">
+      <div className="bg-[#0b0614] border border-[#2d184a] text-white w-full max-w-xl rounded-2xl p-6 sm:p-7 shadow-[0_25px_70px_rgba(0,0,0,0.9),0_0_35px_rgba(181,126,222,0.15)] space-y-5 my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-[#211238] pb-4">
@@ -178,12 +188,18 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               <AlignLeft className="h-3.5 w-3.5 text-[#b57ede]" />
               <span>{t("createTaskModal.labelDesc")}</span>
             </label>
-            <textarea
-              placeholder={isAr ? "أضف تفاصيل إضافية أو روابط أو ملاحظات للمهمة (اختياري)..." : t("createTaskModal.placeholderDesc")}
-              value={newTaskDesc}
-              onChange={(e) => setNewTaskDesc(e.target.value)}
-              className="w-full rounded-xl border border-[#2d184a] bg-black/60 py-2.5 px-4 text-sm text-white focus:outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 placeholder:text-zinc-600 h-24 transition-all resize-none font-normal leading-relaxed"
-            />
+            {/* This modal is always dark, so force dark styles on the editor too */}
+            <div className="dark">
+              <RichTextEditor
+                value={newTaskDesc}
+                onChange={setNewTaskDesc}
+                members={mentionCandidates}
+                minHeight={110}
+                maxHeight={260}
+                className="bg-black/60! border-[#2d184a]!"
+                placeholder={isAr ? "أضف تفاصيل، روابط أو صور (اختياري)... استخدم @ لعمل منشن" : "Add details, links or images (optional)... use @ to mention"}
+              />
+            </div>
           </div>
 
           {/* Priority Pills */}

@@ -6,6 +6,8 @@ import type { List, Task } from "../services/taskflowService";
 import { Plus, Trash2, Paperclip, CheckSquare, Loader2 } from "lucide-react";
 import { useToastStore } from "../stores/useToastStore";
 import { useConfirmStore } from "../stores/useConfirmStore";
+import { richTextToPlain } from "../utils/richText";
+import { AvatarStack } from "./UserAvatar";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
 const EMPTY_ARRAY: any[] = [];
@@ -183,10 +185,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           </div>
         ) : (
           tasks.map((task: Task) => {
-            // Find first attached image to display as card thumbnail
-            const coverImage = task.attachments?.find((att) =>
+            // Explicit cover wins; tasks that never had one fall back to their first image attachment
+            const legacyCover = task.attachments?.find((att) =>
               att.url.startsWith("data:image/") || att.name.match(/\.(jpeg|jpg|gif|png|webp)/i)
             );
+            const coverUrl = task.coverImage === undefined || task.coverImage === null ? legacyCover?.url : task.coverImage;
+            const descriptionPreview = richTextToPlain(task.description, isAr ? "[صورة]" : "[Image]");
             const isDeleting = deletingTaskId === task._id;
             return (
               <div
@@ -206,10 +210,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                     <Loader2 className="h-5 w-5 animate-spin text-purple-600 dark:text-purple-400" />
                   </div>
                 )}
-                {coverImage && (
+                {coverUrl && (
                   <div className="h-28 -mx-3.5 -mt-3.5 mb-3 overflow-hidden border-b border-zinc-200 dark:border-zinc-800">
                     <img
-                      src={coverImage.url}
+                      src={coverUrl}
                       alt="Cover"
                       className="w-full h-full object-cover"
                     />
@@ -244,9 +248,9 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                   </button>
                 </div>
 
-                {task.description && (
-                  <p className="text-xs text-zinc-550 dark:text-zinc-400 leading-relaxed mb-3 line-clamp-2 whitespace-pre-line">
-                    {task.description.replace(/!\[[^\]]*\]\((?:data:image\/[^)]+|https?:\/\/[^)]+)\)/g, isAr ? " [صورة] " : " [Image] ").trim()}
+                {descriptionPreview && (
+                  <p className="text-xs text-zinc-550 dark:text-zinc-400 leading-relaxed mb-3 line-clamp-2">
+                    {descriptionPreview}
                   </p>
                 )}
 
@@ -283,17 +287,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center -space-x-1">
-                    {task.assignees?.map((assignee: any) => (
-                      <img
-                        key={assignee._id}
-                        title={assignee.fullName}
-                        src={assignee.avatarUrl || "https://api.dicebear.com/7.x/bottts/svg"}
-                        alt="assignee"
-                        className="h-5 w-5 rounded-full border border-white dark:border-zinc-900 bg-zinc-800"
-                      />
-                    ))}
-                  </div>
+                  <AvatarStack users={task.assignees || []} max={3} size="xs" />
                 </div>
               </div>
             );

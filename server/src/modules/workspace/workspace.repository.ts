@@ -91,7 +91,7 @@ export class WorkspaceRepository {
     const rawMembers = await MembershipModel.find({
       workspaceId: new mongoose.Types.ObjectId(workspaceId),
     })
-      .populate("userId", "fullName email avatarUrl")
+      .populate("userId", "fullName email avatarUrl jobTitle")
       .lean()
       .exec();
 

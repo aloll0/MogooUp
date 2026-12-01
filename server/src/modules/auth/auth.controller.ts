@@ -56,6 +56,9 @@ export class AuthController {
             fullName: user.fullName,
             avatarUrl: user.avatarUrl,
             phoneNumber: user.phoneNumber,
+            jobTitle: user.jobTitle || "",
+            bio: user.bio || "",
+            skills: user.skills || [],
             isVerified: user.isVerified,
             isApproved: user.isApproved,
             isSystemAdmin: user.isSystemAdmin,
@@ -176,6 +179,9 @@ export class AuthController {
             fullName: user.fullName,
             avatarUrl: user.avatarUrl,
             phoneNumber: user.phoneNumber,
+            jobTitle: user.jobTitle || "",
+            bio: user.bio || "",
+            skills: user.skills || [],
             isVerified: user.isVerified,
             isApproved: user.isApproved,
             isSystemAdmin: user.isSystemAdmin,
@@ -325,8 +331,8 @@ export class AuthController {
         res.status(401).json({ success: false, error: { message: "Unauthorized access" } });
         return;
       }
-      const { fullName, phoneNumber, avatarUrl } = req.body;
-      const user = await authService.updateProfile(userId, { fullName, phoneNumber, avatarUrl });
+      const { fullName, phoneNumber, avatarUrl, jobTitle, bio, skills } = req.body;
+      const user = await authService.updateProfile(userId, { fullName, phoneNumber, avatarUrl, jobTitle, bio, skills });
 
       res.status(200).json({
         success: true,
@@ -338,6 +344,9 @@ export class AuthController {
             fullName: user.fullName,
             avatarUrl: user.avatarUrl,
             phoneNumber: user.phoneNumber,
+            jobTitle: user.jobTitle || "",
+            bio: user.bio || "",
+            skills: user.skills || [],
             isVerified: user.isVerified,
             isApproved: user.isApproved,
             isSystemAdmin: user.isSystemAdmin,

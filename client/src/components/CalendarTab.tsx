@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { richTextToPlain } from "../utils/richText";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -384,7 +385,7 @@ export const CalendarTab: React.FC<Omit<CalendarTabProps, "members">> = ({
                     {t.title}
                   </h4>
                   {t.description && (
-                    <p className="text-xs text-zinc-550 truncate max-w-md">{t.description}</p>
+                    <p className="text-xs text-zinc-550 truncate max-w-md">{richTextToPlain(t.description)}</p>
                   )}
                 </div>
 
@@ -537,7 +538,7 @@ export const CalendarTab: React.FC<Omit<CalendarTabProps, "members">> = ({
                   >
                     <h4 className="text-sm font-bold text-zinc-850 dark:text-zinc-200">{t.title}</h4>
                     {t.description && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">{t.description}</p>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">{richTextToPlain(t.description)}</p>
                     )}
                     <div className="flex items-center justify-between mt-3">
                       <span className={`text-[9px] font-bold px-2 py-0.5 rounded capitalize ${getStatusBadgeStyle(t.status)}`}>

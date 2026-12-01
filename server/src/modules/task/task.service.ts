@@ -76,6 +76,25 @@ export class TaskService {
       }
     }
 
+    // Notify people @mentioned in the description
+    const mentionedIds = new Set(
+      Array.from(String(newTask.description || "").matchAll(/data-user-id="([a-f0-9]{24})"/gi)).map((m) => m[1])
+    );
+    for (const mentionedId of mentionedIds) {
+      if (mentionedId === userId) continue;
+      const mentionedMembership = await workspaceRepository.findMembership(space.workspaceId.toString(), mentionedId);
+      if (!mentionedMembership) continue;
+      await notificationService.createNotification(
+        mentionedId,
+        "New Mention",
+        `You were mentioned in the description of task: "${newTask.title}"`,
+        "comment_mentioned",
+        userId,
+        newTask._id.toString(),
+        "task"
+      );
+    }
+
     // Record Activity
     await activityService.logActivity({
       workspaceId: space.workspaceId,
@@ -184,6 +203,13 @@ export class TaskService {
     }
 
     if (updateData.workspaceId) {
+      // Moving to another workspace requires access to the destination too
+      if (updateData.workspaceId.toString() !== task.workspaceId.toString() && !isSysAdmin) {
+        const targetMembership = await workspaceRepository.findMembership(updateData.workspaceId.toString(), userId);
+        if (!targetMembership || targetMembership.status !== "active") {
+          throw new ForbiddenError("You do not have access to the destination workspace");
+        }
+      }
       updateData.workspaceId = new mongoose.Types.ObjectId(updateData.workspaceId);
     }
     if (updateData.spaceId) {
@@ -255,14 +281,28 @@ export class TaskService {
 
     const changes: Record<string, { old: any; new: any }> = {};
     const trackFields = ["title", "description", "status", "priority", "dueDate", "projectName", "notes", "delayReason", "cancellationReason", "blockedReason", "rejectedReason", "revisionReason"];
+    // Descriptions are rich HTML that may embed base64 images: keep only a short text preview in the log
+    const toLogPreview = (value: any) =>
+      String(value || "")
+        .replace(/<img[^>]*>/gi, " [image] ")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, " [image] ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 300);
     trackFields.forEach((field) => {
       if (updateData[field] !== undefined && String(updateData[field]) !== String((task as any)[field] || "")) {
+        const isDescription = field === "description";
         changes[field] = {
-          old: (task as any)[field] || "",
-          new: updateData[field],
+          old: isDescription ? toLogPreview((task as any)[field]) : (task as any)[field] || "",
+          new: isDescription ? toLogPreview(updateData[field]) : updateData[field],
         };
       }
     });
+    if (updateData.coverImage !== undefined && updateData.coverImage !== (task as any).coverImage) {
+      changes.coverImage = { old: (task as any).coverImage ? "image" : "", new: updateData.coverImage ? "image" : "" };
+    }
 
     if (updateData.assignees) {
       const newAssigneeStrings = updateData.assignees.map((id: any) => id.toString());
@@ -294,6 +334,28 @@ export class TaskService {
             "task"
           );
         }
+      }
+    }
+
+    // Notify people newly @mentioned in the description
+    if (updateData.description !== undefined) {
+      const mentionIds = (html: any) =>
+        new Set(Array.from(String(html || "").matchAll(/data-user-id="([a-f0-9]{24})"/gi)).map((m) => m[1]));
+      const before = mentionIds(task.description);
+      const after = mentionIds(updateData.description);
+      for (const mentionedId of after) {
+        if (before.has(mentionedId) || mentionedId === userId) continue;
+        const mentionedMembership = await workspaceRepository.findMembership(task.workspaceId.toString(), mentionedId);
+        if (!mentionedMembership) continue;
+        await notificationService.createNotification(
+          mentionedId,
+          "New Mention",
+          `You were mentioned in the description of task: "${updatedTask.title}"`,
+          "comment_mentioned",
+          userId,
+          updatedTask._id.toString(),
+          "task"
+        );
       }
     }
 

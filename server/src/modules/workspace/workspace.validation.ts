@@ -62,6 +62,7 @@ export const inviteMemberSchema = z.object({
       }),
     permissions: permissionsObject.optional(),
     allowedSpaces: z.array(z.string()).optional(),
+    jobTitle: z.string().max(80, "Position must be less than 80 characters").optional(),
   }),
 });
 
@@ -76,6 +77,7 @@ export const updateMemberRoleSchema = z.object({
       .optional(),
     permissions: permissionsObject.optional(),
     allowedSpaces: z.array(z.string()).optional(),
+    jobTitle: z.string().max(80, "Position must be less than 80 characters").optional(),
   }),
 });
 
