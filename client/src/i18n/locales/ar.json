@@ -20,7 +20,9 @@
     "auditLogs": "سجل النشاط",
     "community": "المجتمع والدردشة",
     "clients": "مشاريع العملاء",
-    "adminSection": "لوحة المشرف العام"
+    "adminSection": "لوحة المشرف العام",
+    "adminMembers": "الأعضاء",
+    "myTasks": "مهامي"
   },
   "adminHeader": {
     "titleDashboard": "نظرة عامة",
@@ -29,7 +31,8 @@
     "titleEmployeeReports": "أداء الموظفين",
     "titleDeleted": "المهام المحذوفة",
     "titleAudit": "سجل النشاط",
-    "platformAdminBadge": "مشرف نظام عرب برو"
+    "platformAdminBadge": "مشرف نظام عرب برو",
+    "titleMembers": "الأعضاء"
   },
   "welcome": {
     "title": "مرحباً بك في عرب برو!",

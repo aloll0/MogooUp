@@ -30,7 +30,8 @@ import { InviteMembersModal } from "../components/InviteMembersModal";
 import { ProfilePage } from "../components/ProfilePage";
 import { UserAvatar, AvatarStack } from "../components/UserAvatar";
 import { richTextToPlain } from "../utils/richText";
-import { UserRound, PenLine } from "lucide-react";
+import { UserRound, PenLine, ListTodo } from "lucide-react";
+import { MyTasksPage } from "../components/MyTasksPage";
 import { InlineRenameInput } from "../components/InlineRenameInput";
 import { MemberPermissionsEditor } from "../components/MemberPermissionsEditor";
 import { WorkspaceDropdown } from "../components/WorkspaceDropdown";
@@ -210,7 +211,7 @@ export const Dashboard: React.FC = () => {
     ? "profile"
     : spaceId
     ? "kanban"
-    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community" | "profile") ||
+    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community" | "profile" | "my-tasks") ||
       "kanban";
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -219,7 +220,7 @@ export const Dashboard: React.FC = () => {
 
   useEffect(() => {
     if (!isLoadingSpaces && spaces.length > 0 && activeWorkspace?._id === workspaceId) {
-      const isBoardTab = !profileUserId && (!tab || tab === "kanban" || spaceId);
+      const isBoardTab = !profileUserId && (tab === "kanban" || spaceId);
       if (isBoardTab) {
         if (!spaceId) {
           navigate(`/w/${workspaceId}/space/${spaces[0]._id}${location.search}`, { replace: true });
@@ -232,6 +233,13 @@ export const Dashboard: React.FC = () => {
       }
     }
   }, [isLoadingSpaces, spaces, workspaceId, tab, spaceId, profileUserId, navigate, activeWorkspace]);
+
+  // The workspace home is the personal "My tasks" page (keeps ?task= deep links working)
+  useEffect(() => {
+    if (workspaceId && !tab && !spaceId && !profileUserId && !isAdminPath) {
+      navigate(`/w/${workspaceId}/my-tasks${location.search}`, { replace: true });
+    }
+  }, [workspaceId, tab, spaceId, profileUserId, isAdminPath]);
 
   // Deep link: /w/:ws[/space/:space]?task=<id> opens that task (used by reports, profiles, notifications)
   useEffect(() => {
@@ -313,7 +321,7 @@ export const Dashboard: React.FC = () => {
     );
   });
 
-  const { data: workspaceTasksData } = useQuery({
+  const { data: workspaceTasksData, isLoading: isLoadingWorkspaceTasks } = useQuery({
     queryKey: ["workspaceTasks", activeWorkspace?._id],
     queryFn: () => taskflowService.getTasksByWorkspace(activeWorkspace!._id),
     enabled: !!activeWorkspace?._id,
@@ -843,7 +851,7 @@ export const Dashboard: React.FC = () => {
           {/* Tab Navigation */}
           <div className={`px-2 py-3 border-b border-zinc-200 dark:border-[#1f1233] space-y-1 ${collapsed ? "flex flex-col items-center" : ""}`}>
             {[
-              { id: "kanban", icon: Layers, label: t('sidebar.board', { defaultValue: "Kanban Board" }) },
+              { id: "my-tasks", icon: ListTodo, label: t('sidebar.myTasks', { defaultValue: "My Tasks" }) },
               { id: "dashboard", icon: LayoutDashboard, label: t('sidebar.dashboard', { defaultValue: "Widgets Dashboard" }) },
               { id: "reports", icon: BarChart2, label: t('sidebar.reports', { defaultValue: "Reports & Analytics" }) },
               { id: "clients", icon: Briefcase, label: t('sidebar.clients', { defaultValue: "Client Projects" }) },
@@ -900,6 +908,7 @@ export const Dashboard: React.FC = () => {
                 {[
                   { id: "admin-dashboard", icon: Shield, label: t('sidebar.adminDashboard', { defaultValue: "لوحة المشرف العام" }) },
                   { id: "admin-companies", icon: Building, label: t('sidebar.companiesDrilldown', { defaultValue: "فحص وإدارة الشركات" }) },
+                  { id: "admin-members", icon: Users, label: t('sidebar.adminMembers', { defaultValue: "الأعضاء" }) },
                   { id: "admin-users", icon: UserCheck, label: t('sidebar.approvals', { defaultValue: "إدارة المستخدمين والصلاحيات" }) },
                   { id: "admin-employee-reports", icon: Users, label: t('sidebar.employeeReports', { defaultValue: "تقارير الموظفين" }) },
                   { id: "admin-deleted", icon: Trash2, label: t('sidebar.deletedItems', { defaultValue: "سلة المحذوفات" }) },
@@ -1143,6 +1152,7 @@ export const Dashboard: React.FC = () => {
                    adminSubTab === "users" ? t('adminHeader.titleUsers', { defaultValue: "User Access Verification" }) :
                    adminSubTab === "employee-reports" ? t('adminHeader.titleEmployeeReports', { defaultValue: "Employee Activity Reports" }) :
                    adminSubTab === "deleted" ? t('adminHeader.titleDeleted', { defaultValue: "Soft-Deleted Task Recovery" }) :
+                   adminSubTab === "members" ? t('adminHeader.titleMembers', { defaultValue: "Members" }) :
                    t('adminHeader.titleAudit', { defaultValue: "Immutable System Audit Logs" })}
                 </h1>
                 <span className="hidden lg:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 bg-brand-darkgreen border border-[#064237] rounded-md text-[#c6ff00] select-none shrink-0">
@@ -1267,7 +1277,12 @@ export const Dashboard: React.FC = () => {
                 >
                   <Menu className="h-5 w-5" />
                 </button>
-                {activeTab === "profile" ? (
+                {activeTab === "my-tasks" ? (
+                  <>
+                    <ListTodo className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
+                    <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{t('sidebar.myTasks', { defaultValue: "My Tasks" })}</h1>
+                  </>
+                ) : activeTab === "profile" ? (
                   <>
                     <UserRound className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
                     <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{isAr ? "الملف الشخصي" : "Profile"}</h1>
@@ -1573,7 +1588,18 @@ export const Dashboard: React.FC = () => {
                 transition={{ duration: 0.2, ease: "easeOut" }}
                 className="flex-1 flex flex-col overflow-hidden"
               >
-                {activeTab === "profile" && profileUserId && activeWorkspace ? (
+                {activeTab === "my-tasks" && activeWorkspace ? (
+                  <MyTasksPage
+                    userId={user?.id || ""}
+                    userName={user?.fullName}
+                    workspaceName={activeWorkspace.name}
+                    tasks={workspaceTasks}
+                    spaces={spaces}
+                    notifications={notifications}
+                    isLoading={isLoadingWorkspaceTasks}
+                    onOpenSpace={(sid) => navigate(`/w/${activeWorkspace._id}/space/${sid}`)}
+                  />
+                ) : activeTab === "profile" && profileUserId && activeWorkspace ? (
                   <ProfilePage
                     workspaceId={activeWorkspace._id}
                     userId={profileUserId}

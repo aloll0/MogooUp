@@ -112,17 +112,24 @@ export const AvatarStack: React.FC<AvatarStackProps> = ({ users, max = 4, size =
   const extra = users.length - visible.length;
   return (
     <div className={`flex items-center -space-x-2 rtl:space-x-reverse ${className}`}>
-      {visible.map((u, idx) => (
-        <button
-          key={u._id || idx}
-          type="button"
-          onClick={onClickUser && u._id ? () => onClickUser(u._id as string) : undefined}
-          className={`relative rounded-full transition-transform hover:-translate-y-0.5 hover:z-10 ${onClickUser ? "cursor-pointer" : "cursor-default"}`}
-          title={u.fullName}
-        >
-          <UserAvatar name={u.fullName} url={u.avatarUrl} seed={u._id} size={size} ring />
-        </button>
-      ))}
+      {visible.map((u, idx) =>
+        onClickUser && u._id ? (
+          <button
+            key={u._id || idx}
+            type="button"
+            onClick={() => onClickUser(u._id as string)}
+            className="relative rounded-full transition-transform hover:-translate-y-0.5 hover:z-10 cursor-pointer"
+            title={u.fullName}
+          >
+            <UserAvatar name={u.fullName} url={u.avatarUrl} seed={u._id} size={size} ring />
+          </button>
+        ) : (
+          // Plain element so the stack can sit inside other clickable rows/cards
+          <span key={u._id || idx} className="relative rounded-full" title={u.fullName}>
+            <UserAvatar name={u.fullName} url={u.avatarUrl} seed={u._id} size={size} ring />
+          </span>
+        )
+      )}
       {extra > 0 && (
         <span
           className={`${SIZE_CLASSES[size]} rounded-full inline-flex items-center justify-center font-bold bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 ring-2 ring-white dark:ring-zinc-900 shrink-0`}
