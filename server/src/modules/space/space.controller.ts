@@ -43,6 +43,21 @@ export class SpaceController {
     }
   };
 
+  update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { spaceId } = req.params;
+      const { name, description, color } = req.body;
+      const space = await spaceService.updateSpace(spaceId, req.user!.userId, { name, description, color });
+      res.status(200).json({
+        success: true,
+        message: "Space updated successfully",
+        data: { space },
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { spaceId } = req.params;

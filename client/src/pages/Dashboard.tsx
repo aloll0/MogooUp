@@ -30,7 +30,8 @@ import { InviteMembersModal } from "../components/InviteMembersModal";
 import { ProfilePage } from "../components/ProfilePage";
 import { UserAvatar, AvatarStack } from "../components/UserAvatar";
 import { richTextToPlain } from "../utils/richText";
-import { UserRound } from "lucide-react";
+import { UserRound, PenLine } from "lucide-react";
+import { InlineRenameInput } from "../components/InlineRenameInput";
 import { MemberPermissionsEditor } from "../components/MemberPermissionsEditor";
 import { WorkspaceDropdown } from "../components/WorkspaceDropdown";
 import { useConfirmStore } from "../stores/useConfirmStore";
@@ -407,6 +408,23 @@ export const Dashboard: React.FC = () => {
       deleteWorkspaceMutation.mutate(workspaceId);
     }
   };
+
+  // Inline space rename (header title or sidebar row)
+  const [renamingSpace, setRenamingSpace] = useState<{ id: string; source: "header" | "sidebar" } | null>(null);
+  const renameSpaceMutation = useMutation({
+    mutationFn: (data: { spaceId: string; name: string }) => taskflowService.updateSpace(data.spaceId, { name: data.name }),
+    onSuccess: (updated, vars) => {
+      queryClient.setQueryData(["spaces", activeWorkspace?._id], (old: any) =>
+        Array.isArray(old) ? old.map((sp: any) => (sp._id === vars.spaceId ? { ...sp, name: updated?.name || vars.name } : sp)) : old
+      );
+      queryClient.invalidateQueries({ queryKey: ["spaces", activeWorkspace?._id] });
+      setRenamingSpace(null);
+      useToastStore.getState().addToast(isAr ? "تم تغيير اسم المساحة" : "Space renamed", "success");
+    },
+    onError: (err: any) => {
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || (isAr ? "تعذّر تغيير اسم المساحة" : "Couldn't rename the space"), "error");
+    },
+  });
 
   const deleteSpaceMutation = useMutation({
     mutationFn: (spaceId: string) => taskflowService.deleteSpace(spaceId),
@@ -964,12 +982,27 @@ export const Dashboard: React.FC = () => {
                             : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/5 hover:text-zinc-900 dark:hover:text-zinc-200"
                         }`}
                       >
+                        {!collapsed && renamingSpace?.id === sp._id && renamingSpace?.source === "sidebar" ? (
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <div className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: sp.color || "#b57ede" }} />
+                            <InlineRenameInput
+                              initialValue={sp.name}
+                              onSave={(name) => renameSpaceMutation.mutateAsync({ spaceId: sp._id, name }).catch(() => undefined)}
+                              onCancel={() => setRenamingSpace(null)}
+                              className="flex-1"
+                              inputClassName="text-sm"
+                              saveLabel={isAr ? "حفظ" : "Save"}
+                              cancelLabel={isAr ? "إلغاء" : "Cancel"}
+                            />
+                          </div>
+                        ) : (
                         <button
                           type="button"
                           onClick={() => {
                             navigate(`/w/${activeWorkspace?._id}/space/${sp._id}`);
                             if (isMobile) setIsMobileSidebarOpen(false);
                           }}
+                          onDoubleClick={() => !collapsed && canManageSpaces && setRenamingSpace({ id: sp._id, source: "sidebar" })}
                           className="flex items-center gap-2.5 min-w-0 flex-1 text-start cursor-pointer"
                           title={collapsed ? (isLocked ? `${sp.name} (${isAr ? "مقفل" : "Locked"})` : sp.name) : undefined}
                         >
@@ -982,8 +1015,22 @@ export const Dashboard: React.FC = () => {
                             <Lock className="h-3.5 w-3.5 text-amber-500/80 dark:text-amber-400/80 shrink-0 ms-1" />
                           )}
                         </button>
+                        )}
 
-                        {!collapsed && canManageSpaces && (
+                        {!collapsed && canManageSpaces && renamingSpace?.id !== sp._id && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRenamingSpace({ id: sp._id, source: "sidebar" });
+                            }}
+                            title={isAr ? `تغيير اسم "${sp.name}"` : `Rename "${sp.name}"`}
+                            className="opacity-0 group-hover/space:opacity-100 focus:opacity-100 p-1 text-zinc-400 hover:text-[#843ec0] dark:hover:text-[#b57ede] hover:bg-[#b57ede]/10 rounded-md transition-all cursor-pointer shrink-0 ms-1"
+                          >
+                            <PenLine className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {!collapsed && canManageSpaces && renamingSpace?.id !== sp._id && (
                           <button
                             type="button"
                             onClick={(e) => handleConfirmDeleteSpace(sp._id, sp.name, e)}
@@ -1271,14 +1318,40 @@ export const Dashboard: React.FC = () => {
                       className="h-3 w-3 rounded-full shrink-0 shadow-xs"
                       style={{ backgroundColor: activeSpace?.color || "#b57ede" }}
                     />
-                    <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">
-                      {activeSpace?.name || activeWorkspace?.name}
-                    </h1>
+                    {activeSpace && renamingSpace?.id === activeSpace._id && renamingSpace?.source === "header" ? (
+                      <InlineRenameInput
+                        initialValue={activeSpace.name}
+                        onSave={(name) => renameSpaceMutation.mutateAsync({ spaceId: activeSpace._id, name }).catch(() => undefined)}
+                        onCancel={() => setRenamingSpace(null)}
+                        className="w-56 sm:w-72"
+                        inputClassName="text-base font-bold"
+                        saveLabel={isAr ? "حفظ" : "Save"}
+                        cancelLabel={isAr ? "إلغاء" : "Cancel"}
+                      />
+                    ) : (
+                      <h1
+                        className={`text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white ${activeSpace && canManageSpaces ? "cursor-text" : ""}`}
+                        onDoubleClick={() => activeSpace && canManageSpaces && setRenamingSpace({ id: activeSpace._id, source: "header" })}
+                        title={activeSpace && canManageSpaces ? (isAr ? "دبل كليك لتغيير الاسم" : "Double-click to rename") : undefined}
+                      >
+                        {activeSpace?.name || activeWorkspace?.name}
+                      </h1>
+                    )}
                     {activeSpace?.isLocked && (
                       <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-bold shrink-0">
                         <Lock className="h-3 w-3" />
                         <span>{isAr ? "قسم مقيد" : "Locked"}</span>
                       </span>
+                    )}
+                    {activeSpace && canManageSpaces && renamingSpace?.source !== "header" && (
+                      <button
+                        type="button"
+                        onClick={() => setRenamingSpace({ id: activeSpace._id, source: "header" })}
+                        title={isAr ? `تغيير اسم "${activeSpace.name}"` : `Rename "${activeSpace.name}"`}
+                        className="p-1.5 text-zinc-400 hover:text-[#843ec0] dark:hover:text-[#b57ede] hover:bg-[#b57ede]/10 rounded-lg transition-all cursor-pointer shrink-0 ms-1"
+                      >
+                        <PenLine className="h-4 w-4" />
+                      </button>
                     )}
                     {activeSpace && canManageSpaces && (
                       <button
@@ -2051,6 +2124,7 @@ export const Dashboard: React.FC = () => {
             description: data.description,
             priority: data.priority,
             dueDate: data.dueDate,
+            assignees: data.assignees,
           });
         }}
         isPending={createTaskMutation.isPending}
