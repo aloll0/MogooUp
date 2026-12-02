@@ -2,7 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { LayoutDashboard, Building2, UserCheck, BarChart3, Trash2, History } from "lucide-react";
+import { LayoutDashboard, Building2, UserCheck, BarChart3, Trash2, History, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { taskflowService } from "../services/taskflowService";
 import { OverviewTab } from "./admin/OverviewTab";
@@ -11,8 +11,9 @@ import { UsersTab } from "./admin/UsersTab";
 import { EmployeeReportsTab } from "./admin/EmployeeReportsTab";
 import { DeletedTasksTab } from "./admin/DeletedTasksTab";
 import { AuditLogTab } from "./admin/AuditLogTab";
+import { MembersTab } from "./admin/MembersTab";
 
-export type AdminSubTab = "dashboard" | "companies" | "users" | "deleted" | "audit" | "employee-reports";
+export type AdminSubTab = "dashboard" | "companies" | "members" | "users" | "deleted" | "audit" | "employee-reports";
 
 interface AdminPanelProps {
   activeSubTab?: AdminSubTab;
@@ -44,6 +45,14 @@ const ADMIN_TABS: TabDef[] = [
     en: "Companies",
     descAr: "كل الشركات على المنصة. افتح أي شركة لإدارة فريقها أو الدخول إلى لوحة مهامها.",
     descEn: "Every company on the platform. Open one to manage its team or jump to its board.",
+  },
+  {
+    id: "members",
+    icon: Users,
+    ar: "الأعضاء",
+    en: "Members",
+    descAr: "كل أعضاء الشركات في صفحة واحدة: المسمى الوظيفي، الدور، حجم الشغل، والملف الشخصي.",
+    descEn: "Every company member on one page: position, role, workload and profile.",
   },
   {
     id: "users",
@@ -157,6 +166,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ activeSubTab }) => {
 
       {activeTab === "dashboard" && <OverviewTab isAr={isAr} pendingCount={pendingCount} />}
       {activeTab === "companies" && <CompaniesTab isAr={isAr} />}
+      {activeTab === "members" && <MembersTab isAr={isAr} />}
       {activeTab === "users" && <UsersTab isAr={isAr} />}
       {activeTab === "employee-reports" && <EmployeeReportsTab isAr={isAr} />}
       {activeTab === "deleted" && <DeletedTasksTab isAr={isAr} />}

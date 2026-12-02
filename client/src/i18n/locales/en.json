@@ -20,7 +20,9 @@
     "auditLogs": "Activity Log",
     "community": "Community & Chat",
     "clients": "Client Projects",
-    "adminSection": "Admin Console"
+    "adminSection": "Admin Console",
+    "adminMembers": "Members",
+    "myTasks": "My Tasks"
   },
   "adminHeader": {
     "titleDashboard": "Overview",
@@ -29,7 +31,8 @@
     "titleEmployeeReports": "Employee Performance",
     "titleDeleted": "Deleted Tasks",
     "titleAudit": "Activity Log",
-    "platformAdminBadge": "Arab Pro Platform Admin"
+    "platformAdminBadge": "Arab Pro Platform Admin",
+    "titleMembers": "Members"
   },
   "welcome": {
     "title": "Welcome to Arab Pro!",

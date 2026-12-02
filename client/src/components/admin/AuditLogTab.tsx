@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { History, Building2, ArrowUpRight, ArrowLeft } from "lucide-react";
+import { History, Building2, Eye, ArrowLeft } from "lucide-react";
+import { TaskQuickView } from "../TaskQuickView";
 import { taskflowService } from "../../services/taskflowService";
 import { Card, LoadingState, EmptyState, SearchInput, SegmentedControl, Avatar } from "./adminUi";
-import { btn, selectCls, getActionMeta, getStatusMeta, getPriorityMeta, ENTITY_LABEL, fieldLabel, formatTime, formatDate, formatDateTime, dayBucketLabel, taskPath } from "./adminUtils";
+import { btn, selectCls, getActionMeta, getStatusMeta, getPriorityMeta, ENTITY_LABEL, fieldLabel, formatTime, formatDate, formatDateTime, dayBucketLabel } from "./adminUtils";
 import { richTextToPlain } from "../../utils/richText";
 
 const PAGE_SIZE = 40;
@@ -33,7 +33,7 @@ const formatValue = (key: string, val: any, isAr: boolean): string => {
 };
 
 export const AuditLogTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
-  const navigate = useNavigate();
+  const [quickView, setQuickView] = useState<{ taskId: string; workspaceName?: string } | null>(null);
   const [companyId, setCompanyId] = useState("all");
   const [action, setAction] = useState("all");
   const [search, setSearch] = useState("");
@@ -141,7 +141,6 @@ export const AuditLogTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                     });
                     const wsId = act.workspaceId?._id || act.workspaceId;
                     const clickable = act.entityType === "task" && act.action !== "deleted" && wsId && act.entityId;
-                    const path = clickable ? taskPath(wsId, act.entityId) : "";
 
                     return (
                       <li key={act._id} className="px-4 sm:px-5 py-3.5">
@@ -171,11 +170,11 @@ export const AuditLogTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                               {clickable && (
                                 <button
                                   type="button"
-                                  onClick={() => navigate(path)}
-                                  className="inline-flex items-center gap-1 font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
+                                  onClick={() => setQuickView({ taskId: String(act.entityId), workspaceName: act.workspaceId?.name })}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 cursor-pointer"
                                 >
-                                  {isAr ? "فتح المهمة" : "Open task"}
-                                  <ArrowUpRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                                  <Eye className="h-3.5 w-3.5" />
+                                  {isAr ? "معاينة المهمة" : "Preview task"}
                                 </button>
                               )}
                             </div>
@@ -238,6 +237,8 @@ export const AuditLogTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
           </>
         )}
       </Card>
+
+      {quickView && <TaskQuickView taskId={quickView.taskId} workspaceName={quickView.workspaceName} onClose={() => setQuickView(null)} />}
     </div>
   );
 };
