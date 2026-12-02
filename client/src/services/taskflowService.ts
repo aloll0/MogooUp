@@ -376,6 +376,11 @@ export const taskflowService = {
     return response.data.data.space;
   },
 
+  updateSpace: async (spaceId: string, data: { name?: string; description?: string; color?: string }): Promise<Space> => {
+    const response = await api.put(`/spaces/${spaceId}`, data);
+    return response.data.data.space;
+  },
+
   deleteSpace: async (spaceId: string): Promise<void> => {
     await api.delete(`/spaces/${spaceId}`);
   },

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { X, Loader2, Calendar, Sparkles, LayoutList, AlignLeft } from "lucide-react";
+import { X, Loader2, Calendar, Sparkles, LayoutList, AlignLeft, Users } from "lucide-react";
+import { AssigneePicker } from "./AssigneePicker";
+import { useAuth } from "../contexts/AuthContext";
 import { RichTextEditor } from "./editor/RichTextEditor";
 import type { MentionCandidate } from "./editor/RichTextEditor";
-import { sanitizeHtml, isRichTextEmpty } from "../utils/richText";
+import { sanitizeHtml, isRichTextEmpty, extractMentionIds } from "../utils/richText";
 
 interface CreateTaskModalProps {
   isOpen: boolean;
@@ -14,6 +16,7 @@ interface CreateTaskModalProps {
     description: string;
     priority: "low" | "medium" | "high" | "urgent";
     dueDate?: string;
+    assignees?: string[];
   }) => void;
   isPending: boolean;
   lists?: any[];
@@ -39,6 +42,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskPriority, setNewTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
   const [dueDateStr, setDueDateStr] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  const { user } = useAuth();
 
   useEffect(() => {
     if (isOpen) {
@@ -47,6 +52,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       setNewTaskDesc("");
       setNewTaskPriority("medium");
       setDueDateStr("");
+      setAssigneeIds([]);
     }
   }, [isOpen, defaultListId, lists]);
 
@@ -66,8 +72,15 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       description: isRichTextEmpty(newTaskDesc) ? "" : sanitizeHtml(newTaskDesc),
       priority: newTaskPriority,
       dueDate: dueDateStr ? new Date(dueDateStr).toISOString() : undefined,
+      assignees: assigneeIds,
     });
   };
+
+  // People @mentioned in the description but not assigned yet: offer a one-click "assign them too"
+  const mentionedNotAssigned = extractMentionIds(newTaskDesc)
+    .filter((id) => !assigneeIds.includes(id))
+    .map((id) => mentionCandidates.find((m) => m._id === id))
+    .filter(Boolean) as MentionCandidate[];
 
   const priorityOptions: Array<{
     id: "low" | "medium" | "high" | "urgent";
@@ -182,6 +195,15 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             />
           </div>
 
+          {/* Assignees: who is this task for */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-[#b57ede]" />
+              <span>{isAr ? "موجّهة إلى (المسؤولين)" : "Assign to"}</span>
+            </label>
+            <AssigneePicker members={mentionCandidates} value={assigneeIds} onChange={setAssigneeIds} currentUserId={user?.id} />
+          </div>
+
           {/* Description (Optional) */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
@@ -200,6 +222,21 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 placeholder={isAr ? "أضف تفاصيل، روابط أو صور (اختياري)... استخدم @ لعمل منشن" : "Add details, links or images (optional)... use @ to mention"}
               />
             </div>
+            {mentionedNotAssigned.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+                <span>
+                  {isAr ? "ذكرت في الوصف: " : "Mentioned: "}
+                  <b className="text-zinc-200">{mentionedNotAssigned.map((m) => m.fullName).join(isAr ? "، " : ", ")}</b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAssigneeIds((prev) => Array.from(new Set([...prev, ...mentionedNotAssigned.map((m) => m._id)])))}
+                  className="px-2 py-0.5 rounded-md bg-[#b57ede]/15 text-[#b57ede] hover:bg-[#b57ede]/25 font-semibold cursor-pointer"
+                >
+                  {isAr ? "+ إضافتهم للمسؤولين" : "+ Assign them too"}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Priority Pills */}

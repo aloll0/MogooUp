@@ -168,6 +168,39 @@ export class SpaceService {
     }
   }
 
+  /** Rename / recolour a space. Owners, admins and members allowed to manage spaces can do it. */
+  async updateSpace(
+    spaceId: string,
+    userId: string,
+    data: { name?: string; description?: string; color?: string }
+  ): Promise<ISpace> {
+    const space = await spaceRepository.findById(spaceId);
+    if (!space) {
+      throw new NotFoundError("Space not found");
+    }
+
+    const workspace = await workspaceRepository.findById(space.workspaceId.toString());
+    const isOwner = workspace && (workspace.ownerId?.toString() === userId || (workspace.ownerId as any)?._id?.toString() === userId);
+    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
+    const canManage =
+      isOwner ||
+      (membership && membership.status === "active" && (["owner", "admin"].includes(membership.role) || membership.permissions?.canManageSpaces));
+    if (!canManage) {
+      throw new ForbiddenError("You don't have permission to edit this space");
+    }
+
+    const update: Partial<ISpace> = {};
+    if (data.name !== undefined) update.name = data.name.trim();
+    if (data.description !== undefined) update.description = data.description;
+    if (data.color !== undefined) update.color = data.color;
+
+    const updated = await spaceRepository.updateSpace(spaceId, update);
+    if (!updated) {
+      throw new NotFoundError("Space not found");
+    }
+    return updated;
+  }
+
   async deleteSpace(spaceId: string, userId: string): Promise<void> {
     const space = await spaceRepository.findById(spaceId);
     if (!space) {
