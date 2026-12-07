@@ -65,7 +65,7 @@ const describe = (t: CompactTask, today: string, spaceNames: Map<string, string>
   if (t.due) {
     const due = dayKey(t.due);
     const late = !CLOSED.has(t.status) && due < today;
-    parts.push(`التسليم: ${due}${late ? " (متأخرة)" : due === today ? " (النهارده)" : ""}`);
+    parts.push(`التسليم: ${due}${late ? " (متأخرة)" : due === today ? " (اليوم)" : ""}`);
   }
   const space = spaceNames.get(t.spaceId);
   if (space) parts.push(`القسم: ${space}`);
@@ -104,19 +104,19 @@ const summarize = (tasks: CompactTask[], today: string) => {
     }
   }
   const statusLine = [...byStatus.entries()].map(([s, n]) => `${STATUS_AR[s] || s}: ${n}`).join("، ");
-  return `إجمالي ${tasks.length} مهمة (${statusLine || "لا يوجد"}) — متأخرة: ${overdue}، تسليمها النهارده: ${dueToday}`;
+  return `إجمالي ${tasks.length} مهمة (${statusLine || "لا يوجد"}) — متأخرة: ${overdue}، تسليمها اليوم: ${dueToday}`;
 };
 
 export async function buildUserContext(userId: string, workspaceId?: string): Promise<string> {
   const now = new Date();
   const today = dayKey(now);
   const todayLong = new Intl.DateTimeFormat("ar-EG", { timeZone: TZ, weekday: "long", year: "numeric", month: "long", day: "numeric" }).format(now);
-  const lines: string[] = [`تاريخ النهارده: ${todayLong} (${today})، بتوقيت القاهرة.`];
+  const lines: string[] = [`تاريخ اليوم: ${todayLong} (${today})، بتوقيت القاهرة.`];
 
   const user: any = await mongoose.model("User").findById(userId).select("fullName email jobTitle isSystemAdmin").lean();
   if (!user) return lines.join("\n");
   lines.push(
-    `المستخدم اللي بيكلمك: ${user.fullName}${user.jobTitle ? ` — ${user.jobTitle}` : ""}${user.isSystemAdmin ? " (مشرف عام على النظام)" : ""}.`
+    `المستخدم اللي يكلمك: ${user.fullName}${user.jobTitle ? ` — ${user.jobTitle}` : ""}${user.isSystemAdmin ? " (مشرف عام على النظام)" : ""}.`
   );
 
   const memberships: any[] = await MembershipModel.find({ userId: new mongoose.Types.ObjectId(userId), status: "active" })
@@ -133,7 +133,7 @@ export async function buildUserContext(userId: string, workspaceId?: string): Pr
         .join("، ")}.`
     );
   } else if (!user.isSystemAdmin) {
-    lines.push("مش عضو في أي شركة لسه.");
+    lines.push("مو عضو في أي شركة للحين.");
   }
 
   // Tasks visible in the company that is open on screen (same rules as the board itself).
@@ -169,25 +169,25 @@ export async function buildUserContext(userId: string, workspaceId?: string): Pr
 
   if (visible.length) {
     const all = visible.map((t) => compact(t, userId));
-    lines.push("", `## الشركة المفتوحة دلوقتي: ${currentName || "—"}`, summarize(all, today));
+    lines.push("", `## الشركة المفتوحة الحين: ${currentName || "—"}`, summarize(all, today));
     const shown = rank(all, today).slice(0, MAX_TASKS);
     lines.push(`أهم ${shown.length} مهمة من اللي المستخدم يقدر يشوفها:`);
     lines.push(...shown.map((t) => describe(t, today, spaceNames)));
-    if (all.length > shown.length) lines.push(`(وفيه ${all.length - shown.length} مهمة تانية مش معروضة هنا.)`);
+    if (all.length > shown.length) lines.push(`(وفيه ${all.length - shown.length} مهمة ثانية مو معروضة هنا.)`);
   } else if (workspaceId) {
-    lines.push("", `## الشركة المفتوحة دلوقتي: ${currentName || "—"}`, "مفيش مهام ظاهرة للمستخدم فيها.");
+    lines.push("", `## الشركة المفتوحة الحين: ${currentName || "—"}`, "ما فيه مهام ظاهرة للمستخدم فيها.");
   }
 
   const visibleIds = new Set(visible.map((t) => idOf(t)));
   const elsewhere = assigned.filter((t) => !visibleIds.has(idOf(t)));
   if (elsewhere.length) {
-    lines.push("", "## مهام مُسندة له في شركات تانية (المفتوحة بس)");
+    lines.push("", "## مهام مُسندة له في شركات ثانية (المفتوحة بس)");
     for (const t of rank(elsewhere.map((x) => compact(x, userId)), today).slice(0, 25)) {
       const ws = wsName.get(idOf(assigned.find((a) => idOf(a) === t.id)?.workspaceId));
       lines.push(describe(t, today, spaceNames) + (ws ? ` | الشركة: ${ws}` : ""));
     }
   } else if (!visible.length) {
-    lines.push("", "مفيش مهام مفتوحة مُسندة له.");
+    lines.push("", "ما فيه مهام مفتوحة مُسندة له.");
   }
 
   return lines.join("\n");

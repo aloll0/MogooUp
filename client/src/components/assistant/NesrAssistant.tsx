@@ -201,13 +201,13 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
 
   const errorText = (e: unknown) => {
       if (e instanceof AssistantError) {
-        if (e.status === 429) return isAr && e.message ? e.message : tr("براحة شوية 🙂 استنى دقيقة وابعت تاني.", "Slow down a little — try again in a minute.");
-        if (e.status === 503) return tr("نسر مشغول شوية دلوقتي، جرّب كمان لحظات.", "Nesr is busy right now, try again in a moment.");
-        if (e.status === 401) return tr("انتهت الجلسة، سجّل دخول تاني.", "Your session expired, please sign in again.");
-        if (e.status && e.status >= 400) return tr("حصلت مشكلة، جرّب تاني.", "Something went wrong, please try again.");
-        return tr("انقطع الرد في النص، جرّب تاني.", "The answer was cut off, please try again.");
+        if (e.status === 429) return isAr && e.message ? e.message : tr("شوي شوي 🙂 انتظر دقيقة وأرسل مرة ثانية.", "Slow down a little — try again in a minute.");
+        if (e.status === 503) return tr("نسر مشغول شوي الحين، جرّب بعد لحظات.", "Nesr is busy right now, try again in a moment.");
+        if (e.status === 401) return tr("انتهت الجلسة، سجّل دخولك مرة ثانية.", "Your session expired, please sign in again.");
+        if (e.status && e.status >= 400) return tr("صار فيه خطأ، جرّب مرة ثانية.", "Something went wrong, please try again.");
+        return tr("انقطع الرد في النص، جرّب مرة ثانية.", "The answer was cut off, please try again.");
       }
-      return tr("مش قادر أوصل للسيرفر، اتأكد من الإنترنت وجرّب تاني.", "Couldn't reach the server. Check your connection and try again.");
+      return tr("ما قدرت أوصل للسيرفر، تأكد من الإنترنت وجرّب مرة ثانية.", "Couldn't reach the server. Check your connection and try again.");
   };
 
   const send = async (raw?: string, base?: ChatMessage[]) => {
@@ -245,7 +245,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
         status: "done",
         note:
           finish === "MAX_TOKENS"
-            ? tr("الرد طويل واتقطع — اطلب منه يكمّل.", "The answer was long and got cut — ask it to continue.")
+            ? tr("الرد طويل وانقطع — اطلب منه يكمّل.", "The answer was long and got cut — ask it to continue.")
             : finish === "SAFETY" || finish === "PROHIBITED_CONTENT"
               ? tr("تم إيقاف الرد.", "The answer was stopped.")
               : undefined,
@@ -292,10 +292,10 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
   };
 
   const suggestions = [
-    { icon: CalendarClock, text: tr("إيه أهم مهامي النهارده؟", "What are my most important tasks today?") },
-    { icon: Siren, text: tr("إيه المهام المتأخرة عندي؟", "Which of my tasks are overdue?") },
-    { icon: Share2, text: tr("إزاي أبعت مهمة لحد على واتساب؟", "How do I share a task on WhatsApp?") },
-    { icon: PenLine, text: tr("اكتبلي وصف احترافي لمهمة تصميم بوست", "Write a professional brief for a social post design task") },
+    { icon: CalendarClock, text: tr("وش أهم مهامي اليوم؟", "What are my most important tasks today?") },
+    { icon: Siren, text: tr("وش المهام المتأخرة عندي؟", "Which of my tasks are overdue?") },
+    { icon: Share2, text: tr("كيف أرسل مهمة لأحد على الواتساب؟", "How do I share a task on WhatsApp?") },
+    { icon: PenLine, text: tr("اكتب لي وصف احترافي لمهمة تصميم بوست", "Write a professional brief for a social post design task") },
   ];
 
   const empty = messages.length === 0;
@@ -325,10 +325,10 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                 <EagleBadge size={34} />
                 <span>
                   <span className="block text-[13px] font-semibold">
-                    {tr(`أهلاً${firstName ? ` ${firstName}` : ""}! أنا نسر 🦅`, `Hi${firstName ? ` ${firstName}` : ""}! I'm Nesr 🦅`)}
+                    {tr(`هلا${firstName ? ` ${firstName}` : ""}! أنا نسر 🦅`, `Hi${firstName ? ` ${firstName}` : ""}! I'm Nesr 🦅`)}
                   </span>
                   <span className="mt-0.5 block text-[12px] leading-5 text-zinc-400">
-                    {tr("مساعدك الذكي — اسألني عن مهامك أو أي حاجة في الشغل.", "Your AI assistant — ask me about your tasks or anything at work.")}
+                    {tr("مساعدك الذكي — اسألني عن مهامك أو أي شي في الشغل.", "Your AI assistant — ask me about your tasks or anything at work.")}
                   </span>
                 </span>
               </button>
@@ -425,7 +425,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                     <span className="absolute inset-0 animate-ping rounded-full bg-[#c6ff00]/60" />
                     <span className="relative h-2 w-2 rounded-full bg-[#c6ff00]" />
                   </span>
-                  {busy ? tr("بيكتب…", "typing…") : tr("مساعد عرب برو الذكي", "Arab Pro's AI assistant")}
+                  {busy ? tr("يكتب…", "typing…") : tr("مساعد عرب برو الذكي", "Arab Pro's AI assistant")}
                 </p>
               </div>
               <div className="ms-auto flex items-center gap-0.5">
@@ -473,11 +473,11 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                     <EagleBadge size={88} spin />
                   </motion.div>
                   <h4 className="text-[19px] font-bold">
-                    {tr(`أهلاً${firstName ? ` ${firstName}` : ""}، أنا نسر`, `Hi${firstName ? ` ${firstName}` : ""}, I'm Nesr`)}
+                    {tr(`هلا${firstName ? ` ${firstName}` : ""}، أنا نسر`, `Hi${firstName ? ` ${firstName}` : ""}, I'm Nesr`)}
                   </h4>
                   <p className="mt-1.5 max-w-[300px] text-[13px] leading-6 text-zinc-400">
                     {tr(
-                      "مساعدك الذكي في عرب برو. اسألني عن مهامك وأولوياتك، أو خليني أكتبلك وأرتبلك أي حاجة.",
+                      "مساعدك الذكي في عرب برو. اسألني عن مهامك وأولوياتك، أو خلني أكتب لك وأرتب لك أي شي.",
                       "Your AI assistant in Arab Pro. Ask about your tasks and priorities, or let me write and organize anything for you."
                     )}
                   </p>
@@ -534,7 +534,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                               copyLabel={tr("نسخ", "Copy")}
                             />
                           ) : m.status === "streaming" ? (
-                            <ThinkingDots label={tr("نسر بيفكّر…", "Nesr is thinking…")} />
+                            <ThinkingDots label={tr("نسر يفكّر…", "Nesr is thinking…")} />
                           ) : null}
 
                           {m.status === "error" ? (
@@ -566,7 +566,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                                 className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-zinc-500 transition hover:bg-white/[0.06] hover:text-zinc-200"
                               >
                                 {copiedId === m.id ? <Check className="h-3.5 w-3.5 text-[#c6ff00]" /> : <Copy className="h-3.5 w-3.5" />}
-                                {copiedId === m.id ? tr("اتنسخ", "Copied") : tr("نسخ", "Copy")}
+                                {copiedId === m.id ? tr("تم النسخ", "Copied") : tr("نسخ", "Copy")}
                               </button>
                             </div>
                           )}
@@ -619,7 +619,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                       send();
                     }
                   }}
-                  placeholder={tr("اسأل نسر عن أي حاجة…", "Ask Nesr anything…")}
+                  placeholder={tr("اسأل نسر عن أي شي…", "Ask Nesr anything…")}
                   aria-label={tr("رسالتك", "Your message")}
                   className="max-h-[140px] min-h-[36px] flex-1 resize-none bg-transparent py-[7px] text-[14px] leading-6 text-white outline-none placeholder:text-zinc-500"
                 />
@@ -647,7 +647,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                 )}
               </form>
               <p className="mt-2 text-center text-[10.5px] text-zinc-500">
-                {tr("نسر بيستخدم الذكاء الاصطناعي وممكن يغلط — راجع المعلومات المهمة.", "Nesr uses AI and can make mistakes — double-check important info.")}
+                {tr("نسر يستخدم الذكاء الاصطناعي وممكن يغلط — راجع المعلومات المهمة.", "Nesr uses AI and can make mistakes — double-check important info.")}
               </p>
             </footer>
           </motion.section>
