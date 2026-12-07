@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { safeNextPath } from "../../utils/taskLink";
 import { useAuth } from "../../contexts/AuthContext";
 import { Mail, Lock, User, Eye, EyeOff, Loader2, AlertCircle, CheckCircle, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -29,12 +30,15 @@ type RegisterFormValues = z.infer<ReturnType<typeof getRegisterSchema>>;
 export const Register: React.FC = () => {
   const { register: registerApi, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get("next"));
+  const nextQuery = nextPath ? `?next=${encodeURIComponent(nextPath)}` : "";
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate("/");
+      navigate(nextPath || "/", { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, nextPath]);
 
   const [showPassword, setShowPassword] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -123,7 +127,7 @@ export const Register: React.FC = () => {
             </p>
           </div>
           <button
-            onClick={() => navigate("/login")}
+            onClick={() => navigate(`/login${nextQuery}`)}
             className="w-full rounded-xl bg-[#b57ede] hover:bg-[#a668d2] active:scale-[0.98] py-3 px-4 text-sm font-black text-black shadow-[0_0_20px_rgba(181,126,222,0.4)] transition-all cursor-pointer"
           >
             {t("auth.goToLogin", "Go to Login")}
@@ -196,7 +200,7 @@ export const Register: React.FC = () => {
           {/* Language & Redirect Header aligned with the card */}
           <div className="flex justify-between items-center px-1">
             <Link
-              to="/login"
+              to={`/login${nextQuery}`}
               className="text-xs font-semibold text-zinc-300 hover:text-white transition-all bg-[#0d071a] hover:bg-[#190d33] py-1.5 px-3 rounded-lg border border-[#261540] hover:border-[#b57ede]/40"
             >
               {t("auth.alreadyHaveAccount", "Already have an account?")}{" "}
@@ -240,7 +244,7 @@ export const Register: React.FC = () => {
                 <p className="text-xs text-zinc-400">
                   {t("auth.alreadyHaveAccount", "Already have an account?")}{" "}
                   <Link
-                    to="/login"
+                    to={`/login${nextQuery}`}
                     className="font-semibold text-[#b57ede] hover:text-[#d3a6f7] hover:underline"
                   >
                     {t("auth.signIn", "Sign in")}

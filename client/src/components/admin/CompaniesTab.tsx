@@ -87,10 +87,11 @@ export const CompaniesTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
     const ok = await useConfirmStore.getState().show({
       title: isAr ? `حذف شركة "${name}" نهائيًا؟` : `Permanently delete "${name}"?`,
       message: isAr
-        ? "سيتم حذف الشركة وكل أقسامها وقوائمها ومهامها ومشاريع العملاء الخاصة بها. لا يمكن التراجع عن هذا الإجراء."
-        : "This deletes the company with all of its spaces, lists, tasks and client projects. This cannot be undone.",
+        ? "سيتم حذف الشركة وكل أقسامها وقوائمها ومهامها وتعليقاتها وأهدافها ومشاريع العملاء الخاصة بها، وسيخرج كل أعضائها منها (حساباتهم نفسها تبقى). لا يمكن التراجع عن هذا الإجراء."
+        : "This deletes the company with all of its spaces, lists, tasks, comments, goals and client projects, and removes everyone from it (their accounts stay). This cannot be undone.",
       confirmText: isAr ? "نعم، احذف نهائيًا" : "Yes, delete permanently",
       cancelText: isAr ? "إلغاء" : "Cancel",
+      type: "danger",
     });
     if (ok) deleteWorkspaceMutation.mutate(id);
   };
@@ -411,10 +412,22 @@ export const CompaniesTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                   <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     {isAr ? "أُنشئت" : "Created"} {formatDate(ws.createdAt, isAr)}
                   </span>
-                  <button type="button" onClick={() => navigate(`/w/${ws._id}`)} className={`${btn.secondary} h-8 px-3`}>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    <span>{isAr ? "فتح اللوحة" : "Open board"}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => confirmDeleteWorkspace(ws._id, ws.name)}
+                      disabled={deleteWorkspaceMutation.isPending}
+                      className={`${btn.dangerIcon} h-8 w-8`}
+                      title={isAr ? "حذف الشركة" : "Delete company"}
+                      aria-label={isAr ? `حذف شركة ${ws.name}` : `Delete ${ws.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button type="button" onClick={() => navigate(`/w/${ws._id}`)} className={`${btn.secondary} h-8 px-3`}>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      <span>{isAr ? "فتح اللوحة" : "Open board"}</span>
+                    </button>
+                  </div>
                 </div>
               </Card>
             );

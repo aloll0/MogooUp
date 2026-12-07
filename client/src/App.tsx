@@ -7,6 +7,7 @@ import { Login } from "./features/auth/Login";
 import { Register } from "./features/auth/Register";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { Dashboard } from "./pages/Dashboard";
+import { TaskLinkPage } from "./pages/TaskLinkPage";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { useToastStore } from "./stores/useToastStore";
@@ -57,6 +58,8 @@ function App() {
                 <Route path="/w/:workspaceId/profile/:userId" element={<Dashboard />} />
                 <Route path="/w/:workspaceId/:tab" element={<Dashboard />} />
                 <Route path="/admin" element={<Dashboard />} />
+                {/* Shareable task link: opens the task or lets the person request access */}
+                <Route path="/t/:taskId" element={<TaskLinkPage />} />
               </Route>
 
               {/* Fallback Catch-all Route */}

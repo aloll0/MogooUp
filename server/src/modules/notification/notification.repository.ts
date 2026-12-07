@@ -1,4 +1,4 @@
-import { NotificationModel, INotification, NotificationType } from "./notification.model";
+import { NotificationModel, INotification, NotificationType, NotificationEntityType } from "./notification.model";
 import mongoose from "mongoose";
 
 export class NotificationRepository {
@@ -9,7 +9,7 @@ export class NotificationRepository {
     type: NotificationType,
     senderId?: string,
     entityId?: string,
-    entityType?: "task" | "workspace"
+    entityType?: NotificationEntityType
   ): Promise<INotification> {
     return NotificationModel.create({
       recipientId: new mongoose.Types.ObjectId(recipientId),

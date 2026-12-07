@@ -1,5 +1,5 @@
 import { notificationRepository } from "./notification.repository";
-import { INotification, NotificationType } from "./notification.model";
+import { INotification, NotificationType, NotificationEntityType } from "./notification.model";
 import { NotFoundError } from "../../utils/errors";
 
 export class NotificationService {
@@ -26,7 +26,7 @@ export class NotificationService {
     type: NotificationType,
     senderId?: string,
     entityId?: string,
-    entityType?: "task" | "workspace"
+    entityType?: NotificationEntityType
   ): Promise<INotification> {
     return notificationRepository.createNotification(
       recipientId,

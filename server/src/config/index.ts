@@ -17,6 +17,11 @@ export const config = {
   cors: {
     origin: process.env.CORS_ORIGIN || "http://localhost:5173,https://mogoo-up.vercel.app",
   },
+  gemini: {
+    // Server-side only: never sent to the browser.
+    apiKey: process.env.GEMINI_API_KEY || "",
+    model: process.env.GEMINI_MODEL || "",
+  },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
     apiKey: process.env.CLOUDINARY_API_KEY || "",

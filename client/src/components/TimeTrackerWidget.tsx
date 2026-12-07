@@ -147,7 +147,7 @@ export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) =
     <>
       {/* Floating Widget Bar */}
       <div
-        className={`fixed bottom-4 sm:bottom-6 ltr:right-3 sm:ltr:right-6 rtl:left-3 sm:rtl:left-6 z-40 bg-white dark:bg-[#0a0614] text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-xl border border-zinc-200 dark:border-[#261540] transition-all duration-300 overflow-hidden max-w-[calc(100vw-24px)] ${
+        className={`fixed bottom-4 sm:bottom-6 ltr:right-[84px] sm:ltr:right-[100px] rtl:left-[84px] sm:rtl:left-[100px] z-40 bg-white dark:bg-[#0a0614] text-zinc-900 dark:text-zinc-100 rounded-2xl shadow-xl border border-zinc-200 dark:border-[#261540] transition-all duration-300 overflow-hidden max-w-[calc(100vw-96px)] ${
           isMinimized ? "w-44 sm:w-48" : "w-72 sm:w-80"
         }`}
       >

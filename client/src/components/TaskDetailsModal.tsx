@@ -37,7 +37,12 @@ import {
   Pause,
   Square,
   AlertTriangle,
+  Link2,
+  CopyPlus,
+  MessageCircle,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { taskShareUrl, whatsappShareUrl, copyToClipboard } from "../utils/taskLink";
 import { useToastStore } from "../stores/useToastStore";
 import { useConfirmStore } from "../stores/useConfirmStore";
 import { RichTextEditor } from "./editor/RichTextEditor";
@@ -95,6 +100,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const tr = (ar: string, en: string) => (isAr ? ar : en);
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +206,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const currentUserMemberObj = workspaceMembers.find((m) => m.userId?._id === user?.id || m.userId === user?.id);
   const currentUserRole = currentUserMemberObj?.role || (user?.isSystemAdmin ? "owner" : "member");
   const canModifyTask = ["owner", "admin", "manager"].includes(currentUserRole);
+  const canDuplicate = currentUserRole !== "guest" && currentUserMemberObj?.permissions?.canCreateTasks !== false;
 
   // Queries for Transfer dropdowns
   const { data: workspaces = [] } = useQuery({
@@ -624,6 +631,44 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   const totalLoggedHours = (task.loggedTime || []).reduce((sum: number, l: any) => sum + (Number(l.hours) || 0), 0);
 
+  // ---------- share & duplicate ----------
+  const shareUrl = taskShareUrl(task._id);
+  const copyLink = async () => {
+    const ok = await copyToClipboard(shareUrl);
+    if (ok) {
+      useToastStore.getState().addToast(tr("تم نسخ رابط المهمة", "Task link copied"), "success");
+    } else {
+      useToastStore.getState().addToast(`${tr("تعذّر النسخ، انسخ الرابط يدويًا:", "Couldn't copy, copy it manually:")} ${shareUrl}`, "warning");
+    }
+  };
+  const shareOnWhatsApp = () => {
+    window.open(whatsappShareUrl(`${task.title}\n${shareUrl}`), "_blank", "noopener,noreferrer");
+  };
+
+  const duplicateMutation = useMutation({
+    mutationFn: () => taskflowService.duplicateTask(task._id, `${title.trim() || task.title} ${tr("(نسخة)", "(copy)")}`),
+    onSuccess: (copy) => {
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["workspaceTasks"] });
+      useToastStore.getState().addToast(tr("تم إنشاء نسخة من المهمة — عدّل فيها كما تريد", "Task duplicated — edit the copy as you like"), "success");
+      // Open the copy (it has its own link)
+      const wsId = String((copy as any).workspaceId?._id || copy.workspaceId);
+      const spId = String((copy as any).spaceId?._id || copy.spaceId);
+      navigate(`/w/${wsId}/space/${spId}?task=${copy._id}`);
+    },
+    onError: (err: any) => {
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || tr("تعذّر تكرار المهمة", "Couldn't duplicate the task"), "error");
+    },
+  });
+
+  const duplicateTask = async () => {
+    if (hasUnsavedDescription) {
+      useToastStore.getState().addToast(tr("احفظ تعديلات الوصف أولاً", "Save your description changes first"), "warning");
+      return;
+    }
+    duplicateMutation.mutate();
+  };
+
   // ---------- close handling ----------
   const requestClose = async () => {
     if (hasUnsavedDescription) {
@@ -798,8 +843,39 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   </span>
                 )}
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  title={shareUrl}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {tr("نسخ الرابط", "Copy link")}
+                </button>
+                <button
+                  type="button"
+                  onClick={shareOnWhatsApp}
+                  title={tr("مشاركة الرابط على واتساب", "Share the link on WhatsApp")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  {tr("واتساب", "WhatsApp")}
+                </button>
+                {canDuplicate && (
+                  <button
+                    type="button"
+                    onClick={duplicateTask}
+                    disabled={duplicateMutation.isPending}
+                    title={tr("إنشاء نسخة من المهمة برابط جديد", "Make a copy of this task with its own link")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {duplicateMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyPlus className="h-3.5 w-3.5" />}
+                    {tr("تكرار", "Duplicate")}
+                  </button>
+                )}
               {canModifyTask && (
-                <div className="flex items-center gap-2">
+                <>
                   <button
                     onClick={() => {
                       setIsTransferOpen(!isTransferOpen);
@@ -828,8 +904,9 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     <MessageSquareWarning className="h-3.5 w-3.5" />
                     {tr("طلب تعديل من العميل", "Client revision")}
                   </button>
-                </div>
+                </>
               )}
+              </div>
             </div>
 
             {/* Transfer panel */}

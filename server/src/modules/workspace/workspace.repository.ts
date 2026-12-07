@@ -58,6 +58,14 @@ export class WorkspaceRepository {
     });
   }
 
+  /** The membership actually stored in the database (no virtual owner record for system admins). */
+  async findStoredMembership(workspaceId: string, userId: string): Promise<IMembership | null> {
+    return MembershipModel.findOne({
+      workspaceId: new mongoose.Types.ObjectId(workspaceId),
+      userId: new mongoose.Types.ObjectId(userId),
+    }).exec();
+  }
+
   async findMembership(workspaceId: string, userId: string): Promise<IMembership | null> {
     const membership = await MembershipModel.findOne({
       workspaceId: new mongoose.Types.ObjectId(workspaceId),

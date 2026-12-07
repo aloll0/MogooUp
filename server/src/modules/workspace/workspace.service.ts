@@ -90,13 +90,33 @@ export class WorkspaceService {
     const ClientProjectModel = mongoose.model("ClientProject");
     const MembershipModel = mongoose.model("Membership");
 
-    await TaskModel.deleteMany({ workspaceId });
-    const spaces = await SpaceModel.find({ workspaceId }, "_id");
+    // Models that only exist once their module is loaded: skip any that aren't registered
+    const optionalModel = (name: string) => (mongoose.modelNames().includes(name) ? mongoose.model(name) : null);
+    const wsObjId = new mongoose.Types.ObjectId(workspaceId);
+
+    const tasks = await TaskModel.find({ workspaceId: wsObjId }, "_id");
+    const taskIds = tasks.map((t: any) => t._id);
+    const spaces = await SpaceModel.find({ workspaceId: wsObjId }, "_id");
     const spaceIds = spaces.map((s: any) => s._id);
+
+    await optionalModel("Comment")?.deleteMany({ taskId: { $in: taskIds } });
+    await optionalModel("Notification")?.deleteMany({ entityId: { $in: [...taskIds, ...spaceIds, wsObjId] } });
+    await optionalModel("ActivityLog")?.deleteMany({ workspaceId: wsObjId });
+    await optionalModel("Goal")?.deleteMany({ workspaceId: wsObjId });
+    await optionalModel("Folder")?.deleteMany({ spaceId: { $in: spaceIds } });
+    const AccessRequestModel = optionalModel("AccessRequest");
+    if (AccessRequestModel) {
+      const requests = await AccessRequestModel.find({ workspaceId: wsObjId }, "_id");
+      const requestIds = requests.map((r: any) => r._id);
+      await optionalModel("Notification")?.deleteMany({ entityId: { $in: requestIds } });
+      await AccessRequestModel.deleteMany({ workspaceId: wsObjId });
+    }
+
+    await TaskModel.deleteMany({ workspaceId: wsObjId });
     await ListModel.deleteMany({ spaceId: { $in: spaceIds } });
-    await SpaceModel.deleteMany({ workspaceId });
-    await ClientProjectModel.deleteMany({ workspaceId });
-    await MembershipModel.deleteMany({ workspaceId });
+    await SpaceModel.deleteMany({ workspaceId: wsObjId });
+    await ClientProjectModel.deleteMany({ workspaceId: wsObjId });
+    await MembershipModel.deleteMany({ workspaceId: wsObjId });
     await WorkspaceModel.findByIdAndDelete(workspaceId);
   }
 
@@ -258,8 +278,9 @@ export class WorkspaceService {
       throw new NotFoundError(`User with email ${email} is not registered on the platform yet.`);
     }
 
-    // 3. Check if target user is already a member
-    const existingMembership = await workspaceRepository.findMembership(workspaceId, targetUser._id.toString());
+    // 3. Check if target user is already a member. Use the stored record only: findMembership
+    // invents an owner membership for every system admin, which made them impossible to add.
+    const existingMembership = await workspaceRepository.findStoredMembership(workspaceId, targetUser._id.toString());
     if (existingMembership) {
       throw new ConflictError("This user is already a member of this workspace");
     }
