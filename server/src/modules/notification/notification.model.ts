@@ -1,6 +1,20 @@
 import { Schema, model, Document, Types } from "mongoose";
 
-export type NotificationType = "task_assigned" | "task_updated" | "comment_mentioned" | "workspace_invite" | "space_access_request";
+export const NOTIFICATION_TYPES = [
+  "task_assigned",
+  "task_updated",
+  "comment_mentioned",
+  "workspace_invite",
+  "space_access_request",
+  // Shared task links: someone asked to be let in / got an answer
+  "access_request",
+  "access_granted",
+  "access_rejected",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const NOTIFICATION_ENTITY_TYPES = ["task", "workspace", "space", "access_request"] as const;
+export type NotificationEntityType = (typeof NOTIFICATION_ENTITY_TYPES)[number];
 
 export interface INotification extends Document {
   recipientId: Types.ObjectId;
@@ -9,7 +23,7 @@ export interface INotification extends Document {
   message: string;
   type: NotificationType;
   entityId?: Types.ObjectId;
-  entityType?: "task" | "workspace" | "space";
+  entityType?: NotificationEntityType;
   isRead: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -39,7 +53,7 @@ const notificationSchema = new Schema<INotification>(
     },
     type: {
       type: String,
-      enum: ["task_assigned", "task_updated", "comment_mentioned", "workspace_invite", "space_access_request"],
+      enum: NOTIFICATION_TYPES as unknown as string[],
       required: true,
     },
     entityId: {
@@ -47,7 +61,7 @@ const notificationSchema = new Schema<INotification>(
     },
     entityType: {
       type: String,
-      enum: ["task", "workspace", "space"],
+      enum: NOTIFICATION_ENTITY_TYPES as unknown as string[],
     },
     isRead: {
       type: Boolean,

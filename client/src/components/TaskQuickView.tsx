@@ -20,7 +20,10 @@ import {
   MessageSquare,
   AlertTriangle,
   Eye,
+  Link2,
 } from "lucide-react";
+import { taskShareUrl, copyToClipboard } from "../utils/taskLink";
+import { useToastStore } from "../stores/useToastStore";
 import { taskflowService } from "../services/taskflowService";
 import { RichTextContent } from "./editor/RichTextContent";
 import { UserAvatar } from "./UserAvatar";
@@ -197,6 +200,23 @@ export const TaskQuickView: React.FC<TaskQuickViewProps> = ({ taskId, workspaceN
             {tr("معاينة سريعة", "Quick view")}
           </span>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!task}
+              onClick={async () => {
+                if (!task) return;
+                const url = taskShareUrl(task._id);
+                const ok = await copyToClipboard(url);
+                useToastStore
+                  .getState()
+                  .addToast(ok ? tr("تم نسخ رابط المهمة", "Task link copied") : `${tr("انسخ الرابط يدويًا:", "Copy it manually:")} ${url}`, ok ? "success" : "warning");
+              }}
+              title={tr("نسخ رابط المهمة للمشاركة", "Copy a shareable link")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/5 disabled:opacity-40 text-xs font-semibold cursor-pointer"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              {tr("نسخ الرابط", "Copy link")}
+            </button>
             <button
               type="button"
               onClick={openInBoard}

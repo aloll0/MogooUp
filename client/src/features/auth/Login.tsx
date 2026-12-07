@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { safeNextPath } from "../../utils/taskLink";
 import { useAuth } from "../../contexts/AuthContext";
 import { Mail, Lock, Eye, EyeOff, Loader2, AlertCircle, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -23,15 +24,19 @@ type LoginFormValues = z.infer<ReturnType<typeof getLoginSchema>>;
 export const Login: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  // Where to go after signing in (e.g. a task link shared on WhatsApp)
+  const [searchParams] = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get("next"));
+  const nextQuery = nextPath ? `?next=${encodeURIComponent(nextPath)}` : "";
   const [showPassword, setShowPassword] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate("/");
+      navigate(nextPath || "/", { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, nextPath]);
 
   const loginSchema = getLoginSchema(t);
 
@@ -51,7 +56,7 @@ export const Login: React.FC = () => {
     setApiError(null);
     try {
       await login(data.email, data.password);
-      navigate("/");
+      navigate(nextPath || "/", { replace: true });
     } catch (err: any) {
       const errorMessage =
         err?.response?.data?.error?.message || "Invalid credentials. Please try again.";
@@ -145,7 +150,7 @@ export const Login: React.FC = () => {
           {/* Language & Redirect Header aligned with the card */}
           <div className="flex justify-between items-center px-1">
             <Link
-              to="/register"
+              to={`/register${nextQuery}`}
               className="text-xs font-semibold text-zinc-300 hover:text-white transition-all bg-[#0d071a] hover:bg-[#190d33] py-1.5 px-3 rounded-lg border border-[#261540] hover:border-[#b57ede]/40"
             >
               {t("auth.createFreeAccount", "Create a free account")}
@@ -188,7 +193,7 @@ export const Login: React.FC = () => {
                 <p className="text-xs text-zinc-400">
                   {t("auth.newToTaskflow", "New to Arab Pro?")}{" "}
                   <Link
-                    to="/register"
+                    to={`/register${nextQuery}`}
                     className="font-semibold text-[#b57ede] hover:text-[#d3a6f7] hover:underline"
                   >
                     {t("auth.createFreeAccount", "Create a free account")}
@@ -196,6 +201,14 @@ export const Login: React.FC = () => {
                 </p>
               </motion.div>
             </div>
+
+            {nextPath?.startsWith("/t/") && (
+              <div className="rounded-xl border border-[#b57ede]/30 bg-[#b57ede]/10 px-4 py-3 text-xs text-zinc-200 leading-relaxed">
+                {i18n.language === "ar"
+                  ? "سجّل الدخول ببريدك الإلكتروني لفتح المهمة التي أُرسلت لك. لو لم يكن لديك وصول، ستتمكن من طلبه من المسؤول."
+                  : "Sign in with your email to open the task that was shared with you. If you don’t have access yet, you can request it."}
+              </div>
+            )}
 
             {/* Form */}
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">

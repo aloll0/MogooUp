@@ -224,6 +224,32 @@ export interface Task {
   } | string;
 }
 
+/** What opening a shared task link (/t/:taskId) leads to for the current user */
+export type TaskLinkAccess =
+  | { status: "granted"; taskId: string; workspaceId: string; spaceId: string }
+  | {
+      status: "none" | "pending" | "suspended";
+      /** "workspace": not in the company yet; "space": in the company but not in this department */
+      reason: "workspace" | "space";
+      workspace: { _id: string; name: string };
+      space: { _id: string; name: string } | null;
+      requestedAt?: string;
+    };
+
+export interface AccessRequest {
+  _id: string;
+  status: "pending" | "approved" | "rejected";
+  message?: string;
+  grantedRole?: string;
+  userId: { _id: string; fullName: string; email: string; avatarUrl?: string; jobTitle?: string } | null;
+  workspaceId: { _id: string; name: string } | null;
+  spaceId: { _id: string; name: string; color?: string } | null;
+  taskId: { _id: string; title: string } | null;
+  decidedBy?: { _id: string; fullName: string } | null;
+  decidedAt?: string;
+  createdAt: string;
+}
+
 export interface Comment {
   _id: string;
   taskId: string;
@@ -448,6 +474,38 @@ export const taskflowService = {
 
   deleteTask: async (taskId: string): Promise<void> => {
     await api.delete(`/tasks/${taskId}`);
+  },
+
+  /** Copies a task into the same column; the copy has its own id (and share link). */
+  duplicateTask: async (taskId: string, title?: string): Promise<Task> => {
+    const response = await api.post(`/tasks/${taskId}/duplicate`, title ? { title } : {});
+    return response.data.data.task;
+  },
+
+  // Shared task links & access requests
+  getTaskLinkAccess: async (taskId: string): Promise<TaskLinkAccess> => {
+    const response = await api.get(`/access-requests/task/${taskId}`);
+    return response.data.data.access;
+  },
+
+  requestTaskAccess: async (taskId: string, message?: string): Promise<TaskLinkAccess> => {
+    const response = await api.post(`/access-requests/task/${taskId}`, { message });
+    return response.data.data.access;
+  },
+
+  getAccessRequests: async (status: "pending" | "approved" | "rejected" | "all" = "pending"): Promise<AccessRequest[]> => {
+    const response = await api.get("/access-requests", { params: { status } });
+    return response.data.data.requests;
+  },
+
+  approveAccessRequest: async (requestId: string, role: string = "member"): Promise<AccessRequest> => {
+    const response = await api.post(`/access-requests/${requestId}/approve`, { role });
+    return response.data.data.request;
+  },
+
+  rejectAccessRequest: async (requestId: string): Promise<AccessRequest> => {
+    const response = await api.post(`/access-requests/${requestId}/reject`);
+    return response.data.data.request;
   },
 
   // Comments

@@ -98,6 +98,23 @@ export class TaskController {
     }
   };
 
+  duplicate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { taskId } = req.params;
+      const userId = req.user!.userId;
+      const title = typeof req.body?.title === "string" ? req.body.title : undefined;
+      const task = await taskService.duplicateTask(taskId, userId, { title });
+
+      res.status(201).json({
+        success: true,
+        message: "Task duplicated successfully",
+        data: { task },
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   requestRevision = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { taskId } = req.params;

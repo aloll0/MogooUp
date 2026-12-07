@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Users, Building2, PenLine, Trash2, UserRound, UserPlus, Briefcase, Mail } from "lucide-react";
+import { Users, Building2, PenLine, Trash2, UserRound, UserPlus, Briefcase, Mail, ShieldCheck, BarChart3, Loader2 } from "lucide-react";
 import { taskflowService } from "../../services/taskflowService";
 import { useAuth } from "../../contexts/AuthContext";
 import { useToastStore } from "../../stores/useToastStore";
@@ -11,8 +11,11 @@ import { btn, selectCls } from "./adminUtils";
 import { InlineRenameInput } from "../InlineRenameInput";
 import { InviteMembersModal } from "../InviteMembersModal";
 import { roleLabel } from "../../utils/taskLabels";
+import { AccessRequestsPanel } from "../AccessRequestsPanel";
 
-type RoleFilter = "all" | "owner" | "admin" | "manager" | "member" | "guest";
+type RoleFilter = "all" | "owner" | "admin" | "manager" | "member" | "guest" | "none";
+
+const SYS_ADMIN_CHIP = "bg-purple-600/15 text-purple-700 dark:text-purple-300 ring-1 ring-inset ring-purple-500/30";
 
 const ROLE_CHIP: Record<string, string> = {
   owner: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -33,7 +36,7 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
   const companyId = params.get("company") || "all";
 
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [roleFilterState, setRoleFilter] = useState<RoleFilter>("all");
   const [editingJob, setEditingJob] = useState<string | null>(null); // `${wsId}:${userId}`
   const [inviteOpen, setInviteOpen] = useState(false);
 
@@ -41,6 +44,16 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
     queryKey: ["adminCompanies"],
     queryFn: taskflowService.getAdminCompanies,
   });
+
+  // Every account on the platform, so people who aren't in any company (system admins included) still show up
+  const { data: allUsers = [] } = useQuery({
+    queryKey: ["adminUsers"],
+    queryFn: taskflowService.getAdminUsers,
+  });
+  const userById = useMemo(() => new Map<string, any>((allUsers as any[]).map((u: any) => [u._id, u])), [allUsers]);
+
+  // "No company" only exists in the all-companies view
+  const roleFilter: RoleFilter = companyId !== "all" && roleFilterState === "none" ? "all" : roleFilterState;
 
   const targetIds: string[] = companyId === "all" ? companies.map((c: any) => c._id) : [companyId];
   const companyName = (id: string) => companies.find((c: any) => c._id === id)?.name || "";
@@ -83,8 +96,30 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetIds.join(","), memberQueries.map((q) => q.dataUpdatedAt).join(","), taskQueries.map((q) => q.dataUpdatedAt).join(","), companies]);
 
-  const countRole = (r: RoleFilter) => (r === "all" ? rows.length : rows.filter((m) => m.role === r).length);
+  // People with no company at all (only meaningful when looking at every company)
+  const unaffiliated = useMemo(() => {
+    if (companyId !== "all" || memberQueries.some((mq) => mq.isLoading)) return [];
+    const inSomeCompany = new Set(rows.map((m) => m.userId._id));
+    const allTasks: any[] = taskQueries.flatMap((tq) => ((tq.data as any[]) || []));
+    const now = Date.now();
+    return (allUsers as any[])
+      .filter((u) => !inSomeCompany.has(u._id))
+      .map((u) => {
+        const mine = allTasks.filter((t) => (t.assignees || []).some((a: any) => (a?._id || a) === u._id));
+        const done = mine.filter((t) => t.status === "done").length;
+        const overdue = mine.filter((t) => t.status !== "done" && t.dueDate && new Date(t.dueDate).getTime() < now).length;
+        return { user: u, stats: { total: mine.length, open: mine.length - done, done, overdue } };
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, allUsers, rows, taskQueries.map((tq) => tq.dataUpdatedAt).join(",")]);
+
+  const countRole = (r: RoleFilter) =>
+    r === "all" ? rows.length + unaffiliated.length : r === "none" ? unaffiliated.length : rows.filter((m) => m.role === r).length;
   const q = search.trim().toLowerCase();
+  const filteredUnaffiliated = unaffiliated
+    .filter(() => roleFilter === "all" || roleFilter === "none")
+    .filter(({ user: u }) => !q || `${u.fullName} ${u.email} ${u.jobTitle || ""}`.toLowerCase().includes(q))
+    .sort((a, b) => Number(!!b.user.isSystemAdmin) - Number(!!a.user.isSystemAdmin) || (a.user.fullName || "").localeCompare(b.user.fullName || "", isAr ? "ar" : "en"));
   const filtered = rows
     .filter((m) => roleFilter === "all" || m.role === roleFilter)
     .filter((m) => !q || `${m.userId.fullName} ${m.userId.email} ${m.userId.jobTitle || ""} ${m.wsName}`.toLowerCase().includes(q))
@@ -167,6 +202,8 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
 
   return (
     <div className="space-y-4">
+      <AccessRequestsPanel isAr={isAr} workspaceId={companyId !== "all" ? companyId : undefined} />
+
       {/* Toolbar */}
       <div className="flex flex-col xl:flex-row xl:items-center gap-3">
         <SegmentedControl<RoleFilter>
@@ -178,6 +215,7 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
             { id: "manager", label: roleLabel("manager", lang), count: countRole("manager") },
             { id: "member", label: roleLabel("member", lang), count: countRole("member") },
             { id: "guest", label: roleLabel("guest", lang), count: countRole("guest") },
+            ...(companyId === "all" ? [{ id: "none" as RoleFilter, label: tr("بدون شركة", "No company"), count: countRole("none") }] : []),
           ]}
         />
         <div className="flex flex-col sm:flex-row gap-3 xl:ms-auto">
@@ -215,13 +253,13 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
         <Card>
           <LoadingState label={tr("جاري تحميل الأعضاء…", "Loading members…")} />
         </Card>
-      ) : filtered.length === 0 ? (
+      ) : filtered.length === 0 && filteredUnaffiliated.length === 0 ? (
         <Card>
           <EmptyState icon={Users} title={tr("لا يوجد أعضاء مطابقون", "No matching members")} hint={tr("غيّر الفلاتر أو كلمة البحث.", "Try other filters or search.")} />
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3">
-          {filtered.map((m) => {
+          {(roleFilter === "none" ? [] : filtered).map((m) => {
             const uid = m.userId._id;
             const key = `${m.wsId}:${uid}`;
             const isOwner = m.role === "owner";
@@ -242,6 +280,12 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                         {m.userId.fullName}
                       </button>
                       <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${ROLE_CHIP[m.role] || ROLE_CHIP.member}`}>{roleLabel(m.role, lang)}</span>
+                      {userById.get(uid)?.isSystemAdmin && (
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${SYS_ADMIN_CHIP}`}>
+                          <ShieldCheck className="h-3 w-3" />
+                          {tr("مشرف عام", "System admin")}
+                        </span>
+                      )}
                       {m.status !== "active" && (
                         <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400">{tr("موقوف", "Suspended")}</span>
                       )}
@@ -334,6 +378,17 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
               </Card>
             );
           })}
+          {filteredUnaffiliated.map(({ user: u, stats }) => (
+            <UnaffiliatedCard
+              key={`none:${u._id}`}
+              user={u}
+              stats={stats}
+              companies={companies}
+              isAr={isAr}
+              onAdded={(wsId) => refreshMembers(wsId)}
+              onOpenReport={() => navigate(`/admin?sub=employee-reports&user=${u._id}`)}
+            />
+          ))}
         </div>
       )}
 
@@ -358,5 +413,124 @@ export const MembersTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
         />
       )}
     </div>
+  );
+};
+
+/** Someone with an account but no company: show them anyway and let the admin add them to one. */
+const UnaffiliatedCard: React.FC<{
+  user: any;
+  stats: { open: number; done: number; overdue: number };
+  companies: any[];
+  isAr: boolean;
+  onAdded: (workspaceId: string) => void;
+  onOpenReport: () => void;
+}> = ({ user: u, stats, companies, isAr, onAdded, onOpenReport }) => {
+  const lang = isAr ? "ar" : "en";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
+  const [wsId, setWsId] = useState<string>(companies[0]?._id || "");
+  const [role, setRole] = useState("member");
+
+  const addMutation = useMutation({
+    mutationFn: () => taskflowService.inviteWorkspaceMember(wsId, u.email, role),
+    onSuccess: () => {
+      onAdded(wsId);
+      const name = companies.find((c: any) => c._id === wsId)?.name || "";
+      useToastStore.getState().addToast(tr(`تمت إضافة ${u.fullName} إلى ${name}`, `${u.fullName} added to ${name}`), "success");
+    },
+    onError: (err: any) =>
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || tr("تعذّرت الإضافة", "Couldn't add them"), "error"),
+  });
+
+  return (
+    <Card className="p-4 flex flex-col gap-3 border-dashed hover:border-purple-500/40 transition-colors">
+      <div className="flex items-start gap-3">
+        <Avatar src={u.avatarUrl} name={u.fullName} size="lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-bold text-zinc-900 dark:text-white truncate">{u.fullName}</span>
+            {u.isSystemAdmin && (
+              <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${SYS_ADMIN_CHIP}`}>
+                <ShieldCheck className="h-3 w-3" />
+                {tr("مشرف عام", "System admin")}
+              </span>
+            )}
+            {!u.isApproved && !u.isSystemAdmin && (
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                {tr("بانتظار الموافقة", "Pending approval")}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs">
+            <Briefcase className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+            <span className={u.jobTitle ? "text-zinc-700 dark:text-zinc-200 font-medium" : "text-zinc-400 italic"}>
+              {u.jobTitle || tr("بدون مسمى وظيفي", "No position")}
+            </span>
+          </p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 truncate">
+            <Mail className="h-3.5 w-3.5 shrink-0" />
+            <span dir="ltr" className="truncate">
+              {u.email}
+            </span>
+          </p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-400 italic">
+            <Building2 className="h-3.5 w-3.5 shrink-0" />
+            {u.isSystemAdmin ? tr("يرى كل الشركات بصفته مشرفًا عامًا", "Sees every company as a system admin") : tr("غير منضم لأي شركة", "Not in any company")}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {[
+          { label: tr("مفتوحة", "Open"), value: stats.open, cls: "text-zinc-900 dark:text-white" },
+          { label: tr("مكتملة", "Done"), value: stats.done, cls: "text-emerald-600 dark:text-emerald-400" },
+          { label: tr("متأخرة", "Overdue"), value: stats.overdue, cls: stats.overdue ? "text-red-600 dark:text-red-400" : "text-zinc-400" },
+        ].map((st) => (
+          <div key={st.label} className="rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-100 dark:border-zinc-800 py-2">
+            <p className={`text-lg font-bold tabular-nums ${st.cls}`}>{st.value}</p>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{st.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-auto pt-1 space-y-2">
+        {companies.length > 0 && (
+          <div className="flex items-center gap-2">
+            <select
+              value={wsId}
+              onChange={(e) => setWsId(e.target.value)}
+              aria-label={tr("الشركة", "Company")}
+              className={`${selectCls} h-9 flex-1 min-w-0`}
+            >
+              {companies.map((c: any) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <select value={role} onChange={(e) => setRole(e.target.value)} aria-label={tr("الدور", "Role")} className={`${selectCls} h-9 w-24`}>
+              {(["admin", "manager", "member", "guest"] as const).map((r) => (
+                <option key={r} value={r}>
+                  {roleLabel(r, lang)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => addMutation.mutate()}
+            disabled={!wsId || addMutation.isPending}
+            className={`${btn.primary} flex-1`}
+          >
+            {addMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+            {tr("إضافة إلى الشركة", "Add to company")}
+          </button>
+          <button type="button" onClick={onOpenReport} className={btn.secondary} title={tr("تقرير الأداء", "Performance report")}>
+            <BarChart3 className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </Card>
   );
 };

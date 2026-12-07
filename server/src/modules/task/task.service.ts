@@ -435,6 +435,102 @@ export class TaskService {
     broadcastToWorkspace(task.workspaceId.toString(), "task-deleted", { taskId });
   }
 
+  /**
+   * Copies a task into the same column, right below the original. The copy is a brand-new
+   * task (own id, so its share link is different) that the user can then edit freely.
+   * Comments, time logs, revision history and status timing are not copied.
+   */
+  async duplicateTask(taskId: string, userId: string, options: { title?: string } = {}): Promise<ITask> {
+    if (!mongoose.Types.ObjectId.isValid(taskId)) {
+      throw new NotFoundError("Task not found");
+    }
+    const source = await TaskModel.findOne({ _id: taskId, deleted: { $ne: true } }).lean().exec() as any;
+    if (!source) {
+      throw new NotFoundError("Task not found");
+    }
+
+    const user = await mongoose.model("User").findById(userId);
+    const isSysAdmin = user?.isSystemAdmin;
+    const workspace = await workspaceRepository.findById(source.workspaceId.toString());
+    const isOwner = workspace && (workspace.ownerId?.toString() === userId || (workspace.ownerId as any)?._id?.toString() === userId);
+    if (!isSysAdmin && !isOwner) {
+      const membership = await workspaceRepository.findMembership(source.workspaceId.toString(), userId);
+      if (!membership || membership.status !== "active" || membership.permissions?.canCreateTasks === false) {
+        throw new ForbiddenError("You are not allowed to create tasks in this workspace");
+      }
+    }
+
+    // Slot the copy right after the original in its column
+    const next = await TaskModel.findOne({ listId: source.listId, deleted: { $ne: true }, position: { $gt: source.position || 0 } })
+      .sort({ position: 1 })
+      .select("position")
+      .lean()
+      .exec() as any;
+    const basePos = Number(source.position) || 0;
+    const position = next ? (basePos + Number(next.position)) / 2 : basePos + 1000;
+
+    const title = (options.title || "").trim() || `${source.title} (نسخة)`;
+    const now = new Date();
+    const status = source.status || "to-do";
+
+    const copy = await taskRepository.createTask({
+      workspaceId: source.workspaceId,
+      spaceId: source.spaceId,
+      listId: source.listId,
+      parentTaskId: source.parentTaskId || undefined,
+      clientProjectId: source.clientProjectId || undefined,
+      projectName: source.projectName || "",
+      title: title.slice(0, 300),
+      description: source.description || "",
+      ...(source.coverImage !== undefined ? { coverImage: source.coverImage } : {}),
+      status,
+      priority: source.priority,
+      assignees: source.assignees || [],
+      reporterId: new mongoose.Types.ObjectId(userId),
+      startDate: source.startDate || undefined,
+      dueDate: source.dueDate || undefined,
+      tags: source.tags || [],
+      attachments: (source.attachments || []).map(({ _id, ...a }: any) => a),
+      checklist: (source.checklist || []).map((c: any) => ({ title: c.title, isCompleted: !!c.isCompleted })),
+      position,
+      timeEstimate: source.timeEstimate,
+      notes: source.notes || "",
+      statusHistory: [{ status, enteredAt: now }],
+      ...(status === "done" ? { completedAt: now } : {}),
+    } as any);
+
+    // The copy is a new task for its assignees
+    for (const assignee of copy.assignees || []) {
+      const assigneeId = (assignee as any)?._id?.toString() || assignee.toString();
+      if (assigneeId === userId) continue;
+      await notificationService.createNotification(
+        assigneeId,
+        "New Task Assigned",
+        `You have been assigned to task: "${copy.title}"`,
+        "task_assigned",
+        userId,
+        copy._id.toString(),
+        "task"
+      );
+    }
+
+    await activityService.logActivity({
+      workspaceId: source.workspaceId,
+      userId,
+      entityType: "task",
+      entityId: copy._id,
+      action: "created",
+      details: {
+        title: copy.title,
+        duplicatedFrom: { _id: source._id, title: source.title },
+        changes: { title: { new: copy.title }, status: { new: copy.status }, priority: { new: copy.priority } },
+      },
+    });
+
+    broadcastToWorkspace(source.workspaceId.toString(), "task-created", copy);
+    return copy;
+  }
+
   async getTasksByWorkspace(workspaceId: string, userId: string): Promise<ITask[]> {
     const user = await mongoose.model("User").findById(userId);
     const isSysAdmin = user?.isSystemAdmin;

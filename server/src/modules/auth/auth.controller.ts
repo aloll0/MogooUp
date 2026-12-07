@@ -195,7 +195,7 @@ export class AuthController {
 
   getAdminUsers = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const users = await UserModel.find({}, "email fullName avatarUrl phoneNumber isVerified isApproved isSystemAdmin createdAt");
+      const users = await UserModel.find({}, "email fullName avatarUrl phoneNumber jobTitle isVerified isApproved isSystemAdmin createdAt");
       res.status(200).json({
         success: true,
         data: { users },

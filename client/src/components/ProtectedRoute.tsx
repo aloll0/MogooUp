@@ -1,10 +1,11 @@
 import React from "react";
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { Loader2 } from "lucide-react";
 
 export const ProtectedRoute: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -17,9 +18,12 @@ export const ProtectedRoute: React.FC = () => {
     );
   }
 
-  // Redirect to login if user session is not validated
+  // Redirect to login if user session is not validated; come back here afterwards
+  // (e.g. a task link shared on WhatsApp)
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    const here = `${location.pathname}${location.search}`;
+    const to = here && here !== "/" ? `/login?next=${encodeURIComponent(here)}` : "/login";
+    return <Navigate to={to} replace />;
   }
 
   // Render child routes

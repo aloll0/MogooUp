@@ -19,6 +19,7 @@ const ClientProjectsTab = lazy(() => import("../components/ClientProjectsTab").t
 const CommunityTab = lazy(() => import("../components/CommunityTab").then(m => ({ default: m.CommunityTab })));
 import { ScratchpadDrawer } from "../components/ScratchpadDrawer";
 import { TimeTrackerWidget } from "../components/TimeTrackerWidget";
+import { NesrAssistant } from "../components/assistant/NesrAssistant";
 import { socketService } from "../services/socketService";
 import { KanbanColumn } from "../components/KanbanColumn";
 import { TaskDetailsModal } from "../components/TaskDetailsModal";
@@ -30,7 +31,9 @@ import { InviteMembersModal } from "../components/InviteMembersModal";
 import { ProfilePage } from "../components/ProfilePage";
 import { UserAvatar, AvatarStack } from "../components/UserAvatar";
 import { richTextToPlain } from "../utils/richText";
-import { UserRound, PenLine, ListTodo } from "lucide-react";
+import { UserRound, PenLine, ListTodo, KeyRound, ShieldCheck, ShieldX } from "lucide-react";
+import { AccessRequestsPanel } from "../components/AccessRequestsPanel";
+import { usePendingAccessRequests, useAccessRequestActions } from "../hooks/useAccessRequests";
 import { MyTasksPage } from "../components/MyTasksPage";
 import { InlineRenameInput } from "../components/InlineRenameInput";
 import { MemberPermissionsEditor } from "../components/MemberPermissionsEditor";
@@ -335,6 +338,12 @@ export const Dashboard: React.FC = () => {
   });
   const notifications = notificationsData || EMPTY_ARRAY;
   const unreadCount = notifications.filter((n: any) => !n.isRead).length;
+
+  // Shared task links: requests waiting for this user's answer (approve/reject right from the bell)
+  const hasAccessRequestNotifications = notifications.some((n: any) => n.type === "access_request");
+  const { data: pendingAccessRequests = EMPTY_ARRAY } = usePendingAccessRequests(hasAccessRequestNotifications);
+  const pendingAccessRequestIds = new Set((pendingAccessRequests as any[]).map((r: any) => r._id));
+  const accessRequestActions = useAccessRequestActions(isAr);
 
   const markReadMutation = useMutation({
     mutationFn: (id: string) => taskflowService.markNotificationAsRead(id),
@@ -1470,9 +1479,15 @@ export const Dashboard: React.FC = () => {
                                   markReadMutation.mutate(n._id);
                                 }
                                 setIsNotificationsOpen(false);
-                                if (n.entityType === "task" && n.entityId) {
+                                if (n.type === "access_granted" && n.entityType === "task" && n.entityId) {
+                                  // Access is new: the link page refreshes the company list before opening the task
+                                  navigate(`/t/${n.entityId}`);
+                                } else if (n.entityType === "task" && n.entityId) {
                                   // The ?task= deep link resolves the task's own space so its columns load correctly
                                   navigate(`${location.pathname}?task=${n.entityId}`);
+                                } else if (n.type === "access_request") {
+                                  if (user?.isSystemAdmin) navigate("/admin?sub=members");
+                                  else if (activeWorkspace?._id) navigate(`/w/${activeWorkspace._id}/team`);
                                 } else if (n.type === "space_access_request") {
                                   if (activeWorkspace?._id) {
                                     navigate(`/w/${activeWorkspace._id}/team`);
@@ -1490,6 +1505,9 @@ export const Dashboard: React.FC = () => {
                                   {n.type === "comment_mentioned" && <MessageSquare className="h-4.5 w-4.5 text-[#b57ede]" />}
                                   {n.type === "workspace_invite" && <UserPlus className="h-4.5 w-4.5 text-[#c6ff00]" />}
                                   {n.type === "space_access_request" && <ShieldAlert className="h-4.5 w-4.5 text-amber-400" />}
+                                  {n.type === "access_request" && <KeyRound className="h-4.5 w-4.5 text-amber-400" />}
+                                  {n.type === "access_granted" && <ShieldCheck className="h-4.5 w-4.5 text-emerald-400" />}
+                                  {n.type === "access_rejected" && <ShieldX className="h-4.5 w-4.5 text-red-400" />}
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-bold text-white">
@@ -1498,6 +1516,32 @@ export const Dashboard: React.FC = () => {
                                   <p className="text-[11px] text-zinc-400 mt-0.5 wrap-break-word">
                                     {n.message}
                                   </p>
+                                  {n.type === "access_request" && n.entityId && pendingAccessRequestIds.has(n.entityId) && (
+                                    <div className="flex items-center gap-1.5 mt-2" onClick={(e) => e.stopPropagation()}>
+                                      <button
+                                        type="button"
+                                        disabled={accessRequestActions.approve.isPending || accessRequestActions.reject.isPending}
+                                        onClick={() => {
+                                          accessRequestActions.approve.mutate({ id: n.entityId });
+                                          if (!n.isRead) markReadMutation.mutate(n._id);
+                                        }}
+                                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                      >
+                                        {isAr ? "موافقة" : "Approve"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={accessRequestActions.approve.isPending || accessRequestActions.reject.isPending}
+                                        onClick={() => {
+                                          accessRequestActions.reject.mutate(n.entityId);
+                                          if (!n.isRead) markReadMutation.mutate(n._id);
+                                        }}
+                                        className="px-2.5 py-1 rounded-md border border-red-500/40 text-red-400 hover:bg-red-500/10 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                                      >
+                                        {isAr ? "رفض" : "Reject"}
+                                      </button>
+                                    </div>
+                                  )}
                                   <span className="text-[9px] text-zinc-500 block mt-1">
                                     {new Date(n.createdAt).toLocaleTimeString(i18n.language, {
                                       hour: "2-digit",
@@ -1631,6 +1675,11 @@ export const Dashboard: React.FC = () => {
                       </button>
                     )}
                   </div>
+
+                  {/* Shared task links: people asking to get into this company / its departments */}
+                  {["owner", "admin"].includes(currentUserRole) && activeWorkspace?._id && (
+                    <AccessRequestsPanel isAr={isAr} workspaceId={activeWorkspace._id} compact className="mb-3 shrink-0 max-h-80 overflow-y-auto" />
+                  )}
 
                   {/* Search Bar */}
                   <div className="relative mb-3 shrink-0">
@@ -2086,6 +2135,7 @@ export const Dashboard: React.FC = () => {
       {/* Trello Task Details Modal */}
       {currentTaskDetails && (
         <TaskDetailsModal
+          key={currentTaskDetails._id}
           task={currentTaskDetails}
           onClose={() => setSelectedTask(null)}
           workspaceMembers={members}
@@ -2190,6 +2240,9 @@ export const Dashboard: React.FC = () => {
       {activeWorkspace && !user?.isSystemAdmin && (
         <TimeTrackerWidget tasks={workspaceTasks} />
       )}
+
+      {/* Nesr: AI assistant (floating eagle) */}
+      <NesrAssistant key={user?.id || "anon"} workspaceId={activeWorkspace?._id} />
 
     </div>
   );
