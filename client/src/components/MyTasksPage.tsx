@@ -87,10 +87,10 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
   const priorityRank: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
   const buckets: { id: BucketId; title: string; icon: React.ReactNode; tone: string; items: Task[] }[] = [
     { id: "overdue", title: tr("متأخرة", "Overdue"), icon: <AlertTriangle className="h-4 w-4" />, tone: "text-red-500", items: [] },
-    { id: "today", title: tr("النهارده", "Today"), icon: <CalendarClock className="h-4 w-4" />, tone: "text-amber-500", items: [] },
-    { id: "week", title: tr("الأسبوع ده", "Next 7 days"), icon: <CalendarRange className="h-4 w-4" />, tone: "text-sky-500", items: [] },
+    { id: "today", title: tr("اليوم", "Today"), icon: <CalendarClock className="h-4 w-4" />, tone: "text-amber-500", items: [] },
+    { id: "week", title: tr("هالأسبوع", "Next 7 days"), icon: <CalendarRange className="h-4 w-4" />, tone: "text-sky-500", items: [] },
     { id: "later", title: tr("بعدين", "Later"), icon: <CalendarDays className="h-4 w-4" />, tone: "text-purple-500", items: [] },
-    { id: "nodate", title: tr("من غير موعد", "No due date"), icon: <CircleDashed className="h-4 w-4" />, tone: "text-zinc-400", items: [] },
+    { id: "nodate", title: tr("بدون موعد", "No due date"), icon: <CircleDashed className="h-4 w-4" />, tone: "text-zinc-400", items: [] },
     { id: "done", title: tr("خلصت مؤخراً", "Recently completed"), icon: <CheckCircle2 className="h-4 w-4" />, tone: "text-emerald-500", items: [] },
   ];
   visible.forEach((t) => buckets.find((b) => b.id === bucketOf(t))!.items.push(t));
@@ -143,9 +143,9 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
 
   const summary = [
     { id: "overdue" as BucketId, label: tr("متأخرة", "Overdue"), value: countOf("overdue"), cls: "text-red-600 dark:text-red-400", ring: "hover:border-red-500/40" },
-    { id: "today" as BucketId, label: tr("النهارده", "Today"), value: countOf("today"), cls: "text-amber-600 dark:text-amber-400", ring: "hover:border-amber-500/40" },
-    { id: "week" as BucketId, label: tr("الأسبوع ده", "This week"), value: countOf("week"), cls: "text-sky-600 dark:text-sky-400", ring: "hover:border-sky-500/40" },
-    { id: "done" as BucketId, label: tr("خلصت الأسبوع ده", "Done this week"), value: doneThisWeek, cls: "text-emerald-600 dark:text-emerald-400", ring: "hover:border-emerald-500/40" },
+    { id: "today" as BucketId, label: tr("اليوم", "Today"), value: countOf("today"), cls: "text-amber-600 dark:text-amber-400", ring: "hover:border-amber-500/40" },
+    { id: "week" as BucketId, label: tr("هالأسبوع", "This week"), value: countOf("week"), cls: "text-sky-600 dark:text-sky-400", ring: "hover:border-sky-500/40" },
+    { id: "done" as BucketId, label: tr("خلصت هالأسبوع", "Done this week"), value: doneThisWeek, cls: "text-emerald-600 dark:text-emerald-400", ring: "hover:border-emerald-500/40" },
   ];
 
   return (
@@ -164,7 +164,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
             </h1>
             <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
               {openCount === 0
-                ? tr("مفيش مهام مفتوحة عليك دلوقتي.", "You have no open tasks right now.")
+                ? tr("ما عليك مهام مفتوحة الحين.", "You have no open tasks right now.")
                 : tr(`عليك ${openCount} مهمة مفتوحة.`, `You have ${openCount} open tasks.`)}
             </p>
           </div>
@@ -178,7 +178,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
                   mode === m ? "bg-purple-600 text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                 }`}
               >
-                {m === "assigned" ? tr("مسندة ليا", "Assigned to me") : tr("أنا اللي عملتها", "Created by me")}
+                {m === "assigned" ? tr("مسندة لي", "Assigned to me") : tr("أنا اللي سويتها", "Created by me")}
               </button>
             ))}
           </div>
@@ -237,12 +237,12 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
               <div className="mt-reveal rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 py-16 text-center">
                 <Sparkles className="h-10 w-10 mx-auto text-purple-400 mb-3" />
                 <p className="font-semibold text-zinc-800 dark:text-zinc-100">
-                  {q || spaceFilter !== "all" ? tr("مفيش مهام مطابقة", "No matching tasks") : tr("مفيش مهام هنا", "Nothing here")}
+                  {q || spaceFilter !== "all" ? tr("ما فيه مهام مطابقة", "No matching tasks") : tr("ما فيه مهام هنا", "Nothing here")}
                 </p>
                 <p className="text-sm text-zinc-500 mt-1">
                   {mode === "assigned"
-                    ? tr("أي مهمة تتسند ليك هتظهر هنا مترتبة حسب موعدها.", "Tasks assigned to you will show up here, sorted by due date.")
-                    : tr("المهام اللي تعملها هتظهر هنا.", "Tasks you create will show up here.")}
+                    ? tr("أي مهمة تنسند لك بتطلع هنا مرتبة حسب موعدها.", "Tasks assigned to you will show up here, sorted by due date.")
+                    : tr("المهام اللي تسويها بتطلع هنا.", "Tasks you create will show up here.")}
                 </p>
               </div>
             ) : (
@@ -319,12 +319,12 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
             <div className="mt-reveal rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111014] p-4">
               <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white mb-3">
                 <AtSign className="h-4 w-4 text-purple-500" />
-                {tr("اتعملك منشن", "Mentions")}
+                {tr("منشنوك", "Mentions")}
               </h2>
               {mentions.length === 0 ? (
                 <p className="text-sm text-zinc-400 flex items-center gap-2">
                   <Inbox className="h-4 w-4" />
-                  {tr("مفيش منشن جديد", "No mentions yet")}
+                  {tr("ما فيه منشن جديد", "No mentions yet")}
                 </p>
               ) : (
                 <ul className="space-y-1">
@@ -340,7 +340,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
                           <UserAvatar name={n.senderId?.fullName} url={n.senderId?.avatarUrl} seed={n.senderId?._id} size="sm" />
                           <span className="min-w-0 flex-1">
                             <span className="block text-sm text-zinc-700 dark:text-zinc-200 leading-snug">
-                              <b className="font-semibold text-zinc-900 dark:text-white">{n.senderId?.fullName || tr("حد", "Someone")}</b>{" "}
+                              <b className="font-semibold text-zinc-900 dark:text-white">{n.senderId?.fullName || tr("أحد", "Someone")}</b>{" "}
                               {/comment/i.test(n.message || "") ? tr("ذكرك في تعليق على", "mentioned you on") : tr("ذكرك في وصف", "mentioned you in")}{" "}
                               {taskTitle && <span className="font-semibold">«{taskTitle}»</span>}
                             </span>
@@ -363,7 +363,7 @@ export const MyTasksPage: React.FC<MyTasksPageProps> = ({ userId, userName, work
                 {tr("المساحات", "Spaces")}
               </h2>
               {spaces.length === 0 ? (
-                <p className="text-sm text-zinc-400">{tr("مفيش مساحات", "No spaces")}</p>
+                <p className="text-sm text-zinc-400">{tr("ما فيه مساحات", "No spaces")}</p>
               ) : (
                 <ul className="space-y-0.5">
                   {spaces.map((s) => {

@@ -38,7 +38,7 @@ export class AssistantController {
       if (!started) return next(error);
       if (!abort.signal.aborted) {
         logger.warn("assistant: stream interrupted", { error: error?.message });
-        const message = error instanceof AppError ? error.message : "انقطع الرد في النص، جرّب تاني.";
+        const message = error instanceof AppError ? error.message : "انقطع الرد في النص، جرّب مرة ثانية.";
         res.write(JSON.stringify({ type: "error", message }) + "\n");
       }
       res.end();

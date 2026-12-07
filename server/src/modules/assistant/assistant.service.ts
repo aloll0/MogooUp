@@ -11,8 +11,11 @@ export interface ChatTurn {
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 // Fast model first; the others are only tried when Google reports it busy/unavailable.
-const FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"];
-const RETRYABLE = new Set([404, 408, 429, 500, 502, 503, 504]);
+const FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"];
+// A bad or blocked key fails the same way on every model: stop instead of trying the rest.
+const FATAL = new Set([401, 403]);
+const ROUNDS = 2; // Google's "high demand" 503s are usually brief: one more pass after a short pause.
+const ROUND_PAUSE_MS = 1200;
 
 const MAX_TURNS = 24;
 const MAX_TURN_CHARS = 6000;
@@ -32,7 +35,7 @@ function takeQuota(userId: string) {
   u.minute = u.minute.filter((t) => now - t < 60_000);
   u.day = u.day.filter((t) => now - t < 86_400_000);
   if (u.minute.length >= PER_MINUTE) {
-    throw new AppError("براحة شوية 🙂 استنى دقيقة وابعت تاني.", 429);
+    throw new AppError("شوي شوي 🙂 انتظر دقيقة وأرسل مرة ثانية.", 429);
   }
   if (u.day.length >= PER_DAY) {
     throw new AppError("وصلت للحد اليومي للأسئلة، جرّب بكرة.", 429);
@@ -108,7 +111,7 @@ export async function* streamAnswer(
   workspaceId: string | undefined,
   abort: AbortSignal
 ): AsyncGenerator<StreamEvent> {
-  if (!config.gemini.apiKey) throw new AppError("المساعد مش متفعّل على السيرفر (مفتاح Gemini ناقص).", 503);
+  if (!config.gemini.apiKey) throw new AppError("المساعد مو مفعّل على السيرفر (مفتاح Gemini ناقص).", 503);
   takeQuota(userId);
 
   let context = "";
@@ -135,7 +138,10 @@ export async function* streamAnswer(
     let res: Response | null = null;
     let usedModel = "";
     let lastError = "";
-    for (const model of modelChain()) {
+    const attempts = Array.from({ length: ROUNDS }, (_, round) => modelChain().map((model) => ({ model, round }))).flat();
+    for (const { model, round } of attempts) {
+      if (total.signal.aborted || res) break;
+      if (round > 0 && model === modelChain()[0]) await new Promise((r) => setTimeout(r, ROUND_PAUSE_MS));
       if (total.signal.aborted) break;
       // Each attempt has its own connect timeout; the overall timeout / a disconnect cancels whichever is running.
       const attempt = new AbortController();
@@ -157,7 +163,7 @@ export async function* streamAnswer(
         const errText = await r.text().catch(() => "");
         lastError = `${model} ${r.status} ${errText.slice(0, 200)}`;
         total.signal.removeEventListener("abort", relay);
-        if (!RETRYABLE.has(r.status)) break;
+        if (FATAL.has(r.status)) break;
       } catch (e: any) {
         lastError = `${model} ${e?.name || "error"} ${e?.message || ""}`;
         total.signal.removeEventListener("abort", relay);
@@ -169,7 +175,7 @@ export async function* streamAnswer(
     if (!res || !res.body) {
       if (abort.aborted) return;
       logger.warn("assistant: Gemini unavailable", { lastError });
-      throw new AppError("نسر مشغول شوية دلوقتي، جرّب كمان لحظات.", 503);
+      throw new AppError("نسر مشغول شوي الحين، جرّب بعد لحظات.", 503);
     }
 
     yield { type: "start", model: usedModel };
@@ -227,7 +233,7 @@ export async function* streamAnswer(
     // Google can end a stream early (overload, internal error) without a finish reason.
     if ((streamError || !finishReason) && !abort.aborted) {
       logger.warn("assistant: Gemini stream ended early", { model: usedModel, streamError, produced, lastRaw });
-      if (produced) throw new AppError("انقطع الرد في النص، جرّب تاني.", 502);
+      if (produced) throw new AppError("انقطع الرد في النص، جرّب مرة ثانية.", 502);
     }
 
     if (!produced) {
@@ -235,8 +241,8 @@ export async function* streamAnswer(
         type: "delta",
         text:
           blocked || finishReason === "SAFETY" || finishReason === "PROHIBITED_CONTENT"
-            ? "معلش، مقدرش أساعد في الطلب ده. جرّب تسأل بطريقة تانية 🙏"
-            : "معلش، مقدرتش أطلع إجابة المرة دي. جرّب تاني.",
+            ? "المعذرة، ما أقدر أساعد في هذا الطلب. جرّب تسأل بطريقة ثانية 🙏"
+            : "المعذرة، ما قدرت أطلع إجابة هالمرة. جرّب مرة ثانية.",
       };
     }
     yield { type: "done", finishReason };
