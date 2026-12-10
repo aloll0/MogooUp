@@ -7,6 +7,7 @@ import { notificationService } from "../notification/notification.service";
 import mongoose from "mongoose";
 import { activityService } from "../activity/activity.service";
 import { broadcastToWorkspace } from "../../utils/socket";
+import { canManageWorkspace } from "../../utils/permissions";
 
 export class TaskService {
   /** The subset of `ids` that are active members of the company (anyone else can't be given a task). */
@@ -641,8 +642,7 @@ export class TaskService {
       throw new NotFoundError("Task not found");
     }
 
-    const membership = await workspaceRepository.findMembership(task.workspaceId.toString(), userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    if (!(await canManageWorkspace(task.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Only workspace managers, admins or owners can request revisions");
     }
 
