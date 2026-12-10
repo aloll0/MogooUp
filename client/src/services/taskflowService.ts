@@ -49,6 +49,7 @@ export interface WorkspaceMember {
     email: string;
     avatarUrl?: string;
     jobTitle?: string;
+    isSystemAdmin?: boolean;
   };
   role: "owner" | "admin" | "manager" | "member" | "guest";
   status: "active" | "invited" | "suspended";
@@ -163,6 +164,9 @@ export interface ChecklistItem {
 }
 
 // Task interfaces
+/** What the client sends to update a task. Assignees go to the server as plain user IDs. */
+export type TaskUpdate = Omit<Partial<Task>, "assignees"> & { assignees?: string[] };
+
 export interface Task {
   _id: string;
   workspaceId: string;
@@ -182,6 +186,8 @@ export interface Task {
     avatarUrl?: string;
   }>;
   reporterId: string;
+  /** People outside the task's space who were given access to this one task */
+  viewers?: string[];
   startDate?: string | null;
   dueDate?: string | null;
   tags: string[];
@@ -457,6 +463,7 @@ export const taskflowService = {
     description?: string;
     priority?: string;
     assignees?: string[];
+    viewers?: string[];
     dueDate?: string;
     startDate?: string;
     clientProjectId?: string;
@@ -467,7 +474,13 @@ export const taskflowService = {
     return response.data.data.task;
   },
 
-  updateTask: async (taskId: string, updateData: Partial<Task>): Promise<Task> => {
+  /** Let these company members open this one task even though they're outside its space. */
+  grantTaskViewers: async (taskId: string, userIds: string[]): Promise<string[]> => {
+    const response = await api.post(`/tasks/${taskId}/viewers`, { userIds });
+    return response.data.data.viewers;
+  },
+
+  updateTask: async (taskId: string, updateData: TaskUpdate): Promise<Task> => {
     const response = await api.put(`/tasks/${taskId}`, updateData);
     return response.data.data.task;
   },

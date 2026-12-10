@@ -10,13 +10,17 @@ interface AssigneePickerProps {
   onChange: (ids: string[]) => void;
   currentUserId?: string;
   placeholder?: string;
+  /** People who'd need extra access to see this task get a small "outside the space" tag */
+  isOutside?: (userId: string) => boolean;
+  /** Asked before someone is added (e.g. to approve access). Return false to cancel. */
+  onBeforeAdd?: (member: MentionCandidate) => boolean | Promise<boolean>;
 }
 
 /**
  * "Who is this task for?" — type a name (with or without @) and pick people.
  * Selected people show as chips; Backspace on an empty box removes the last one.
  */
-export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, onChange, currentUserId, placeholder }) => {
+export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, onChange, currentUserId, placeholder, isOutside, onBeforeAdd }) => {
   const { i18n } = useTranslation();
   const isAr = i18n.language === "ar";
   const tr = (ar: string, en: string) => (isAr ? ar : en);
@@ -26,6 +30,11 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  // The latest selection, for adds that finish after an approval dialog
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
   const selected = value.map((id) => members.find((m) => m._id === id)).filter(Boolean) as MentionCandidate[];
   const q = query.replace(/^@/, "").trim().toLowerCase();
@@ -33,8 +42,7 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
     () =>
       members
         .filter((m) => !value.includes(m._id))
-        .filter((m) => !q || `${m.fullName} ${m.email || ""} ${m.jobTitle || ""}`.toLowerCase().includes(q))
-        .slice(0, 8),
+        .filter((m) => !q || `${m.fullName} ${m.email || ""} ${m.jobTitle || ""}`.toLowerCase().includes(q)),
     [members, value, q]
   );
 
@@ -49,8 +57,22 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  const add = (id: string) => {
-    if (!value.includes(id)) onChange([...value, id]);
+  const add = async (id: string) => {
+    if (valueRef.current.includes(id)) return;
+    const member = members.find((m) => m._id === id);
+    if (member && onBeforeAdd) {
+      setOpen(false);
+      const ok = await onBeforeAdd(member);
+      if (!ok) {
+        inputRef.current?.focus();
+        return;
+      }
+    }
+    if (!valueRef.current.includes(id)) {
+      const next = [...valueRef.current, id];
+      valueRef.current = next;
+      onChange(next);
+    }
     setQuery("");
     inputRef.current?.focus();
   };
@@ -107,7 +129,7 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
               } else if (e.key === "Enter") {
                 // Never submit the whole form from this box
                 e.preventDefault();
-                if (open && options[highlight]) add(options[highlight]._id);
+                if (open && options[highlight]) void add(options[highlight]._id);
               } else if (e.key === "Backspace" && !query && value.length > 0) {
                 remove(value[value.length - 1]);
               } else if (e.key === "Escape" && open) {
@@ -124,7 +146,7 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
       {canAssignSelf && (
         <button
           type="button"
-          onClick={() => add(currentUserId!)}
+          onClick={() => void add(currentUserId!)}
           className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#b57ede] hover:text-white cursor-pointer"
         >
           <UserPlus className="h-3.5 w-3.5" />
@@ -144,8 +166,9 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
                 key={m._id}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
+                ref={idx === highlight ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
                 onMouseEnter={() => setHighlight(idx)}
-                onClick={() => add(m._id)}
+                onClick={() => void add(m._id)}
                 className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-start cursor-pointer ${idx === highlight ? "bg-[#b57ede]/15" : "hover:bg-white/5"}`}
               >
                 <UserAvatar name={m.fullName} url={m.avatarUrl} seed={m._id} size="sm" />
@@ -156,6 +179,11 @@ export const AssigneePicker: React.FC<AssigneePickerProps> = ({ members, value, 
                   </span>
                   <span className="block text-[11px] text-zinc-500 truncate">{m.jobTitle || m.email}</span>
                 </span>
+                {isOutside?.(m._id) && (
+                  <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400">
+                    {tr("خارج المساحة", "Outside space")}
+                  </span>
+                )}
                 {idx === highlight && <Check className="h-4 w-4 text-[#b57ede] shrink-0" />}
               </button>
             ))

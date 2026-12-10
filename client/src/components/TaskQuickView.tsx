@@ -336,11 +336,11 @@ export const TaskQuickView: React.FC<TaskQuickViewProps> = ({ taskId, workspaceN
                   {[
                     {
                       icon: <CalendarDays className="h-3.5 w-3.5" />,
-                      label: tr("تاريخ التسليم", "Due date"),
+                      label: tr("النهاية (التسليم)", "Due"),
                       value: task.dueDate ? formatDateTime(task.dueDate, lang) : "—",
                       danger: isOverdue,
                     },
-                    { icon: <CalendarDays className="h-3.5 w-3.5" />, label: tr("تاريخ البدء", "Start date"), value: task.startDate ? formatDateTime(task.startDate, lang) : "—" },
+                    { icon: <CalendarDays className="h-3.5 w-3.5" />, label: tr("البداية", "Starts"), value: task.startDate ? formatDateTime(task.startDate, lang) : "—" },
                     { icon: <UserRound className="h-3.5 w-3.5" />, label: tr("أنشأها", "Created by"), value: reporter?.fullName || "—" },
                     {
                       icon: <Clock3 className="h-3.5 w-3.5" />,

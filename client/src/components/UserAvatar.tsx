@@ -108,8 +108,10 @@ interface AvatarStackProps {
 
 /** Overlapping avatars with a "+N" counter. */
 export const AvatarStack: React.FC<AvatarStackProps> = ({ users, max = 4, size = "sm", onClickUser, className = "" }) => {
-  const visible = users.slice(0, max);
-  const extra = users.length - visible.length;
+  // One bad entry (an ID or a hole instead of a person) must never take the whole page down
+  const people = (users || []).filter((u) => u && typeof u === "object");
+  const visible = people.slice(0, max);
+  const extra = people.length - visible.length;
   return (
     <div className={`flex items-center -space-x-2 rtl:space-x-reverse ${className}`}>
       {visible.map((u, idx) =>
@@ -133,7 +135,7 @@ export const AvatarStack: React.FC<AvatarStackProps> = ({ users, max = 4, size =
       {extra > 0 && (
         <span
           className={`${SIZE_CLASSES[size]} rounded-full inline-flex items-center justify-center font-bold bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 ring-2 ring-white dark:ring-zinc-900 shrink-0`}
-          title={users.slice(max).map((u) => u.fullName).join("، ")}
+          title={people.slice(max).map((u) => u.fullName).join("، ")}
         >
           +{extra}
         </span>

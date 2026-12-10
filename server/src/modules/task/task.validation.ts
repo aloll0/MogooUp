@@ -17,6 +17,11 @@ export const createTaskSchema = z.object({
       .array(z.string().regex(objectIdRegex, "Invalid User ID in assignees"))
       .optional()
       .default([]),
+    viewers: z
+      .array(z.string().regex(objectIdRegex, "Invalid User ID in viewers"))
+      .max(100)
+      .optional()
+      .default([]),
     startDate: z.string().datetime().nullable().optional(),
     dueDate: z.string().datetime().nullable().optional(),
     clientProjectId: z
@@ -57,6 +62,12 @@ export const createTaskSchema = z.object({
       )
       .optional(),
     tags: z.array(z.string()).optional(),
+  }),
+});
+
+export const grantViewersSchema = z.object({
+  body: z.object({
+    userIds: z.array(z.string().regex(objectIdRegex, "Invalid User ID")).min(1).max(100),
   }),
 });
 

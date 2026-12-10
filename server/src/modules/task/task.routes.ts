@@ -2,7 +2,7 @@ import { Router } from "express";
 import { taskController } from "./task.controller";
 import { authMiddleware } from "../../middlewares/auth";
 import { validateRequest } from "../../middlewares/validation";
-import { createTaskSchema, updateTaskSchema } from "./task.validation";
+import { createTaskSchema, updateTaskSchema, grantViewersSchema } from "./task.validation";
 
 const router = Router();
 
@@ -17,5 +17,6 @@ router.put("/:taskId", validateRequest(updateTaskSchema), taskController.update)
 router.delete("/:taskId", taskController.delete);
 router.post("/:taskId/revision", taskController.requestRevision);
 router.post("/:taskId/duplicate", taskController.duplicate);
+router.post("/:taskId/viewers", validateRequest(grantViewersSchema), taskController.grantViewers);
 
 export default router;

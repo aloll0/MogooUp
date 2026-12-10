@@ -20,6 +20,7 @@ const CommunityTab = lazy(() => import("../components/CommunityTab").then(m => (
 import { ScratchpadDrawer } from "../components/ScratchpadDrawer";
 import { TimeTrackerWidget } from "../components/TimeTrackerWidget";
 import { NesrAssistant } from "../components/assistant/NesrAssistant";
+import { buildSpaceAccess } from "../utils/spaceAccess";
 import { socketService } from "../services/socketService";
 import { KanbanColumn } from "../components/KanbanColumn";
 import { TaskDetailsModal } from "../components/TaskDetailsModal";
@@ -372,6 +373,11 @@ export const Dashboard: React.FC = () => {
     currentUserRole === "owner" ||
     currentUserRole === "admin";
 
+  // Who can already see a given space (everyone else needs approval to see a task there)
+  const ownerRef: unknown = activeWorkspace?.ownerId;
+  const workspaceOwnerId = String((ownerRef as { _id?: string } | null)?._id || ownerRef || "");
+  const spaceAccessFor = (spId?: string) => buildSpaceAccess(spaces.find((s) => s._id === spId), members, workspaceOwnerId);
+
   // Track task detailed update by query mapping
   const currentTaskDetails = selectedTask
     ? (queryClient.getQueryData(["tasks", selectedTask.listId]) as Task[])?.find((t) => t._id === selectedTask._id) || selectedTask
@@ -526,6 +532,8 @@ export const Dashboard: React.FC = () => {
       clientProjectId?: string;
       projectName?: string;
       assignees?: string[];
+      viewers?: string[];
+      startDate?: string;
       dueDate?: string;
       notes?: string;
     }) => taskflowService.createTask(data),
@@ -2139,6 +2147,7 @@ export const Dashboard: React.FC = () => {
           task={currentTaskDetails}
           onClose={() => setSelectedTask(null)}
           workspaceMembers={members}
+          spaceAccess={spaceAccessFor(String((currentTaskDetails.spaceId as unknown as { _id?: string } | null)?._id || currentTaskDetails.spaceId || ""))}
           allLists={lists}
           onOpenProfile={(uid) => {
             setSelectedTask(null);
@@ -2199,14 +2208,17 @@ export const Dashboard: React.FC = () => {
             title: data.title,
             description: data.description,
             priority: data.priority,
+            startDate: data.startDate,
             dueDate: data.dueDate,
             assignees: data.assignees,
+            viewers: data.viewers,
           });
         }}
         isPending={createTaskMutation.isPending}
         lists={lists}
         defaultListId={targetListIdForTask || lists[0]?._id}
         members={members}
+        spaceAccess={spaceAccessFor(activeSpace?._id)}
       />
 
       {/* 5. Invite/Manage Members Modal */}

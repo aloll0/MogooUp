@@ -53,6 +53,10 @@ interface RichTextEditorProps {
   className?: string;
   /** Lets a parent reset or focus the editor */
   editorRef?: React.MutableRefObject<RichTextEditorHandle | null>;
+  /** People who'd need extra access to see this task get a small "outside the space" tag */
+  isOutside?: (userId: string) => boolean;
+  /** Asked before a mention is inserted (e.g. to approve access). Return false to cancel it. */
+  canMention?: (member: MentionCandidate) => boolean | Promise<boolean>;
 }
 
 export interface RichTextEditorHandle {
@@ -109,6 +113,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   onSubmit,
   className = "",
   editorRef,
+  isOutside,
+  canMention,
 }) => {
   const { i18n } = useTranslation();
   const isAr = i18n.language === "ar";
@@ -341,7 +347,6 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           const q = mention.query.toLowerCase();
           return !q || m.fullName?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q);
         })
-        .slice(0, 8)
     : [];
 
   const detectMention = () => {
@@ -381,18 +386,37 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     setMentionIndex(0);
   };
 
-  const selectMention = (member: MentionCandidate) => {
+  const selectMention = async (member: MentionCandidate) => {
     const anchor = mentionAnchor.current;
     const range = selectionInside();
     if (!anchor || !range) {
       setMention(null);
       return;
     }
+    const end = { node: range.startContainer, offset: range.startOffset };
+    if (canMention) {
+      setMention(null);
+      mentionAnchor.current = null;
+      const ok = await canMention(member);
+      if (!ok) {
+        // Leave the typed @text alone and put the caret back where it was
+        editableRef.current?.focus();
+        const back = document.createRange();
+        back.setStart(end.node, Math.min(end.offset, end.node.textContent?.length ?? 0));
+        back.collapse(true);
+        const s = window.getSelection();
+        s?.removeAllRanges();
+        s?.addRange(back);
+        return;
+      }
+      if (!editableRef.current?.contains(anchor.node) || !editableRef.current?.contains(end.node)) return;
+      editableRef.current.focus();
+    }
     // Insert with DOM ranges: execCommand("insertHTML") lets Chrome hoist the
     // non-editable chip out of its paragraph.
     const delRange = document.createRange();
     delRange.setStart(anchor.node, anchor.offset);
-    delRange.setEnd(range.startContainer, range.startOffset);
+    delRange.setEnd(end.node, end.offset);
     delRange.deleteContents();
     const chip = document.createElement("span");
     chip.className = "mention";
@@ -517,7 +541,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        selectMention(filteredMembers[mentionIndex] || filteredMembers[0]);
+        void selectMention(filteredMembers[mentionIndex] || filteredMembers[0]);
         return;
       }
     }
@@ -895,7 +919,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setMentionIndex(idx)}
-                onClick={() => selectMention(m)}
+                ref={idx === mentionIndex ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+                onClick={() => void selectMention(m)}
                 className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-start cursor-pointer ${
                   idx === mentionIndex ? "bg-purple-600/15" : "hover:bg-zinc-100 dark:hover:bg-white/5"
                 }`}
@@ -905,6 +930,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                   <span className="block text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{m.fullName}</span>
                   <span className="block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{m.jobTitle || m.email}</span>
                 </span>
+                {isOutside?.(m._id) && (
+                  <span className="ms-auto shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                    {tr("خارج المساحة", "Outside space")}
+                  </span>
+                )}
               </button>
             ))}
           </div>,

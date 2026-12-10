@@ -9,6 +9,19 @@ import { activityService } from "../activity/activity.service";
 import { broadcastToWorkspace } from "../../utils/socket";
 
 export class TaskService {
+  /** The subset of `ids` that are active members of the company (anyone else can't be given a task). */
+  private async activeMemberIds(workspaceId: string, ids: unknown[]): Promise<mongoose.Types.ObjectId[]> {
+    const wanted = [...new Set(ids.map((id) => String(id)).filter((id) => mongoose.Types.ObjectId.isValid(id)))];
+    if (wanted.length === 0) return [];
+    const rows = await mongoose
+      .model("Membership")
+      .find({ workspaceId: new mongoose.Types.ObjectId(workspaceId), status: "active", userId: { $in: wanted.map((id) => new mongoose.Types.ObjectId(id)) } })
+      .select("userId")
+      .lean()
+      .exec();
+    return (rows as any[]).map((r) => r.userId as mongoose.Types.ObjectId);
+  }
+
   async createTask(taskData: Partial<ITask> & { listId: string }, userId: string): Promise<ITask> {
     const list = await listRepository.findById(taskData.listId);
     if (!list) {
@@ -42,6 +55,8 @@ export class TaskService {
       spaceId: space._id,
       reporterId: new mongoose.Types.ObjectId(userId),
       assignees: taskData.assignees?.map((id) => new mongoose.Types.ObjectId(id.toString())) || [],
+      // People outside this space that the creator chose to let in (approved in the app)
+      viewers: await this.activeMemberIds(space.workspaceId.toString(), (taskData as any).viewers || []),
       clientProjectId: taskData.clientProjectId && mongoose.Types.ObjectId.isValid(taskData.clientProjectId.toString())
         ? new mongoose.Types.ObjectId(taskData.clientProjectId.toString())
         : undefined,
@@ -142,30 +157,19 @@ export class TaskService {
 
     const isAdmin = membership && ["owner", "admin"].includes(membership.role);
 
-    // If member is not admin/owner, verify they have access to this space
-    if (!isSysAdmin && !isOwner && !isAdmin) {
-      const allowedInSpace = space.allowedMembers && space.allowedMembers.some((m: any) => m.toString() === userId);
-      const memberAllowedSpaces = membership?.allowedSpaces || [];
-      const allowedInMembership = memberAllowedSpaces.some((s: any) => s.toString() === space._id.toString());
-
-      const isEmployee = membership && (membership.role === "member" || membership.role === "guest");
-      if (!allowedInSpace && !allowedInMembership && !isEmployee) {
-        return [];
-      }
-    }
-
-    // Employees (members/guests) should only see their own assigned tasks or tasks they reported
-    // Employees see every task in departments (spaces) they are assigned to; outside those they only see their own tasks
+    // Members see every task in departments (spaces) they are assigned to. Outside those they only see
+    // tasks they're on: created by them, assigned to them, or that they were given access to.
     const hasSpaceAccess = isSysAdmin || isOwner || isAdmin ||
       (space.allowedMembers && space.allowedMembers.some((m: any) => m.toString() === userId)) ||
       (membership?.allowedSpaces || []).some((s: any) => s.toString() === space._id.toString());
-    if (!hasSpaceAccess && !isSysAdmin && !isOwner && membership && (membership.role === "member" || membership.role === "guest")) {
+    if (!hasSpaceAccess && membership) {
       return TaskModel.find({
         listId: new mongoose.Types.ObjectId(listId),
         deleted: { $ne: true },
         $or: [
           { reporterId: new mongoose.Types.ObjectId(userId) },
           { assignees: new mongoose.Types.ObjectId(userId) },
+          { viewers: new mongoose.Types.ObjectId(userId) },
         ],
       })
         .sort({ position: 1 })
@@ -568,15 +572,49 @@ export class TaskService {
           { spaceId: { $in: allowedSpaceIds } },
           { reporterId: new mongoose.Types.ObjectId(userId) },
           { assignees: new mongoose.Types.ObjectId(userId) },
+          { viewers: new mongoose.Types.ObjectId(userId) },
         ];
       } else {
-        filter.spaceId = { $in: allowedSpaceIds };
+        filter.$or = [
+          { spaceId: { $in: allowedSpaceIds } },
+          { viewers: new mongoose.Types.ObjectId(userId) },
+        ];
       }
 
       return taskRepository.findTasks(filter);
     }
 
     return taskRepository.findTasks({ workspaceId: new mongoose.Types.ObjectId(workspaceId) });
+  }
+
+  /**
+   * Let specific company members open this one task even though they're outside its space
+   * (the app asks the person mentioning/assigning them to approve first).
+   */
+  async grantViewers(taskId: string, userIds: string[], requesterId: string): Promise<{ viewers: string[] }> {
+    const task = await taskRepository.findById(taskId);
+    if (!task) {
+      throw new NotFoundError("Task not found");
+    }
+    const requester = await mongoose.model("User").findById(requesterId).select("isSystemAdmin").lean().exec() as any;
+    const workspace = await workspaceRepository.findById(task.workspaceId.toString());
+    const isOwner = !!workspace && String((workspace.ownerId as any)?._id || workspace.ownerId) === requesterId;
+    if (!requester?.isSystemAdmin && !isOwner) {
+      const membership = await workspaceRepository.findMembership(task.workspaceId.toString(), requesterId);
+      if (!membership || membership.status !== "active") {
+        throw new ForbiddenError("You do not have permission to share tasks in this workspace");
+      }
+    }
+
+    const ids = await this.activeMemberIds(task.workspaceId.toString(), userIds);
+    if (ids.length > 0) {
+      await TaskModel.updateOne({ _id: task._id }, { $addToSet: { viewers: { $each: ids } } }).exec();
+    }
+    const updated = await taskRepository.findById(taskId);
+    if (updated) {
+      broadcastToWorkspace(updated.workspaceId.toString(), "task-updated", updated);
+    }
+    return { viewers: ((updated as any)?.viewers || []).map((v: any) => String(v)) };
   }
 
   async getTaskById(taskId: string, userId: string): Promise<ITask> {

@@ -98,6 +98,16 @@ export class TaskController {
     }
   };
 
+  grantViewers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { taskId } = req.params;
+      const result = await taskService.grantViewers(taskId, req.body.userIds, req.user!.userId);
+      res.status(200).json({ success: true, message: "Access granted", data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   duplicate = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { taskId } = req.params;

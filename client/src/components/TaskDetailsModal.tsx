@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { useTranslation } from "react-i18next";
 import { taskflowService } from "../services/taskflowService";
-import type { List, Task, Attachment } from "../services/taskflowService";
+import type { List, Task, Attachment, TaskUpdate } from "../services/taskflowService";
 import { useTimeTrackerStore } from "../stores/useTimeTrackerStore";
 import {
   X,
@@ -51,9 +51,26 @@ import { RichTextContent } from "./editor/RichTextContent";
 import { UserAvatar } from "./UserAvatar";
 import { sanitizeHtml, isRichTextEmpty, extractMentionIds, readImageAsDataUrl } from "../utils/richText";
 import { statusMeta, priorityMeta, PRIORITIES, formatRelativeTime, formatDateTime } from "../utils/taskLabels";
+import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
+import type { SpaceAccess } from "../utils/spaceAccess";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
 const EMPTY_ARRAY: any[] = [];
+
+/** ISO date → value for <input type="datetime-local">, in the viewer's own timezone. */
+const toLocalInput = (iso?: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+/** Assignee IDs from a task, whether they came populated ({ _id }) or as bare IDs. Never null. */
+const assigneeIdsOf = (assignees: unknown): string[] =>
+  (Array.isArray(assignees) ? assignees : [])
+    .map((a) => (typeof a === "string" ? a : a && typeof a === "object" ? (a as { _id?: string })._id : undefined))
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
 
 interface TaskDetailsModalProps {
   task: Task;
@@ -62,6 +79,8 @@ interface TaskDetailsModalProps {
   allLists: List[];
   /** Opens a member's profile page */
   onOpenProfile?: (userId: string) => void;
+  /** Who sits outside this task's space (they need approval before they can see it) */
+  spaceAccess?: SpaceAccess;
 }
 
 const SectionTitle: React.FC<{ icon: React.ReactNode; title: string; extra?: React.ReactNode }> = ({ icon, title, extra }) => (
@@ -93,6 +112,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   workspaceMembers,
   allLists,
   onOpenProfile,
+  spaceAccess = NO_SPACE_ACCESS_CHECK,
 }) => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === "ar";
@@ -139,8 +159,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const [reasonText, setReasonText] = useState("");
 
   // Date states
-  const [startDate, setStartDate] = useState(task.startDate ? task.startDate.substring(0, 10) : "");
-  const [dueDate, setDueDate] = useState(task.dueDate ? task.dueDate.substring(0, 10) : "");
+  const [startDate, setStartDate] = useState(toLocalInput(task.startDate));
+  const [dueDate, setDueDate] = useState(toLocalInput(task.dueDate));
 
   // Time tracking states
   const [timeEstimate, setTimeEstimate] = useState(task.timeEstimate || 0);
@@ -294,8 +314,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           );
         }
         if (key === "dueDate") {
-          const d = (v: any) => (v ? new Date(v).toLocaleDateString(isAr ? "ar-EG" : "en-US") : "—");
-          return tr(`غيّر تاريخ التسليم إلى ${d(newVal)}`, `changed due date to ${d(newVal)}`);
+          const d = (v: unknown) => (v ? formatDateTime(String(v), isAr ? "ar" : "en") : "—");
+          return tr(`غيّر موعد التسليم إلى ${d(newVal)}`, `changed the due time to ${d(newVal)}`);
         }
         if (key === "assignees") return tr("عدّل المسؤولين عن المهمة", "updated the assignees");
         if (key === "description") return tr("عدّل الوصف", "updated the description");
@@ -317,14 +337,31 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     setPriority(task.priority);
     setListId(task.listId);
     setTimeEstimate(task.timeEstimate || 0);
-    setStartDate(task.startDate ? task.startDate.substring(0, 10) : "");
-    setDueDate(task.dueDate ? task.dueDate.substring(0, 10) : "");
+    setStartDate(toLocalInput(task.startDate));
+    setDueDate(toLocalInput(task.dueDate));
   }, [task]);
 
   // ---------- mutations ----------
+  // The server takes assignees as user IDs, but every screen renders them as people
+  // ({ _id, fullName, avatarUrl }). The optimistic cache copy must keep that shape:
+  // bare IDs there used to break the chips and, on the next change, crash the page.
+  const toCachePatch = (updateData: TaskUpdate): Partial<Task> => {
+    const { assignees, ...rest } = updateData;
+    if (!assignees) return rest;
+    const people = new Map<string, Task["assignees"][number]>();
+    for (const m of memberCandidates) {
+      people.set(m._id, { _id: m._id, fullName: m.fullName, email: m.email || "", avatarUrl: m.avatarUrl });
+    }
+    for (const a of task.assignees || []) {
+      if (a && typeof a === "object" && a._id) people.set(a._id, a);
+    }
+    return { ...rest, assignees: assignees.map((id) => people.get(id) || { _id: id, fullName: "", email: "" }) };
+  };
+
   const updateTaskMutation = useMutation({
-    mutationFn: (updateData: Partial<Task>) => taskflowService.updateTask(task._id, updateData),
+    mutationFn: (updateData: TaskUpdate) => taskflowService.updateTask(task._id, updateData),
     onMutate: async (updateData) => {
+      const patch = toCachePatch(updateData);
       await queryClient.cancelQueries({ queryKey: ["tasks"] });
       await queryClient.cancelQueries({ queryKey: ["workspaceTasks"] });
 
@@ -333,7 +370,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
       queryClient.setQueriesData({ queryKey: ["workspaceTasks"] }, (oldData: Task[] | undefined) => {
         if (!oldData) return oldData;
-        return oldData.map((t) => (t._id === task._id ? { ...t, ...updateData } : t));
+        return oldData.map((t) => (t._id === task._id ? { ...t, ...patch } : t));
       });
 
       queryClient.setQueryData(["tasks", task.listId], (oldData: Task[] | undefined) => {
@@ -341,7 +378,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         if (updateData.listId && updateData.listId !== task.listId) {
           return oldData.filter((t) => t._id !== task._id);
         }
-        return oldData.map((t) => (t._id === task._id ? { ...t, ...updateData } : t));
+        return oldData.map((t) => (t._id === task._id ? { ...t, ...patch } : t));
       });
 
       let previousTargetTasks: Task[] | undefined;
@@ -349,7 +386,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
         previousTargetTasks = queryClient.getQueryData(["tasks", updateData.listId]);
         queryClient.setQueryData(["tasks", updateData.listId], (oldData: Task[] | undefined) => {
           const targetTasks = oldData || [];
-          const updatedTask = { ...task, ...updateData };
+          const updatedTask = { ...task, ...patch };
           if (!targetTasks.some((t) => t._id === task._id)) return [...targetTasks, updatedTask];
           return targetTasks.map((t) => (t._id === task._id ? updatedTask : t));
         });
@@ -518,22 +555,63 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
     updateTaskMutation.mutate({ listId: val, status });
   };
 
-  const handleStartDateChange = (val: string) => {
-    setStartDate(val);
-    updateTaskMutation.mutate({ startDate: val ? new Date(val).toISOString() : null });
+  const commitDate = (field: "startDate" | "dueDate", val: string) => {
+    if (val === toLocalInput(task[field])) return;
+    const start = field === "startDate" ? val : startDate;
+    const end = field === "dueDate" ? val : dueDate;
+    if (start && end && new Date(end).getTime() < new Date(start).getTime()) {
+      useToastStore.getState().addToast(tr("النهاية لازم تكون بعد البداية.", "The due time must be after the start."), "warning");
+      if (field === "startDate") setStartDate(toLocalInput(task.startDate));
+      else setDueDate(toLocalInput(task.dueDate));
+      return;
+    }
+    updateTaskMutation.mutate({ [field]: val ? new Date(val).toISOString() : null });
   };
 
-  const handleDueDateChange = (val: string) => {
-    setDueDate(val);
-    updateTaskMutation.mutate({ dueDate: val ? new Date(val).toISOString() : null });
+  // People already on this task never need asking
+  const onTaskIds = new Set<string>([
+    ...assigneeIdsOf(task.assignees),
+    ...((task.viewers || []) as unknown[]).map((v) => String(v)),
+    String((task.reporterId as unknown as { _id?: string })?._id || task.reporterId || ""),
+  ]);
+  const isOutsider = (userId: string) => spaceAccess.isOutside(userId) && !onTaskIds.has(userId);
+
+  /** Mentioning/assigning someone who can't see this space: ask first, then let them see this task. */
+  const approveOutsider = async (person: MentionCandidate): Promise<boolean> => {
+    if (!isOutsider(person._id)) return true;
+    const ok = await confirmTaskAccess(person.fullName, spaceAccess.spaceName, isAr);
+    if (!ok) return false;
+    try {
+      await taskflowService.grantTaskViewers(task._id, [person._id]);
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["workspaceTasks"] });
+      useToastStore.getState().addToast(tr(`صار ${person.fullName} يقدر يشوف هالمهمة`, `${person.fullName} can now see this task`), "success");
+      return true;
+    } catch (err) {
+      const message = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
+      useToastStore.getState().addToast(message || tr("تعذّر إعطاء الصلاحية", "Couldn't give access"), "error");
+      return false;
+    }
   };
 
-  const handleToggleAssignee = (userId: string) => {
-    const currentAssigneeIds = task.assignees?.map((a) => a._id) || [];
+  // Latest assignee IDs, kept between clicks so two quick picks don't overwrite each other
+  // (the task prop only catches up after the optimistic update lands).
+  const assigneeIdsRef = useRef<string[]>(assigneeIdsOf(task.assignees));
+  useEffect(() => {
+    assigneeIdsRef.current = assigneeIdsOf(task.assignees);
+  }, [task.assignees]);
+
+  const handleToggleAssignee = async (userId: string) => {
+    if (!assigneeIdsRef.current.includes(userId)) {
+      const person = memberCandidates.find((m) => m._id === userId);
+      if (person && !(await approveOutsider(person))) return;
+    }
+    const currentAssigneeIds = assigneeIdsRef.current;
     const updatedIds = currentAssigneeIds.includes(userId)
       ? currentAssigneeIds.filter((id) => id !== userId)
       : [...currentAssigneeIds, userId];
-    updateTaskMutation.mutate({ assignees: updatedIds as any });
+    assigneeIdsRef.current = updatedIds;
+    updateTaskMutation.mutate({ assignees: updatedIds });
   };
 
   // ---------- cover ----------
@@ -718,6 +796,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const checklistPct = checklist.length > 0 ? Math.round((completedChecklist / checklist.length) * 100) : 0;
   const isOverdue = !!task.dueDate && new Date(task.dueDate).getTime() < Date.now() && task.status !== "done";
   const commentCount = comments.length;
+  const assignedIds = assigneeIdsOf(task.assignees);
   const filteredAssigneeMembers = memberCandidates.filter((m) =>
     !assigneeSearch.trim() ? true : `${m.fullName} ${m.email || ""} ${m.jobTitle || ""}`.toLowerCase().includes(assigneeSearch.toLowerCase())
   );
@@ -1143,12 +1222,12 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                           <p className="text-xs text-zinc-500 text-center py-4">{tr("لا يوجد أعضاء مطابقون", "No matching members")}</p>
                         )}
                         {filteredAssigneeMembers.map((m) => {
-                          const isAssigned = task.assignees?.some((a) => a._id === m._id);
+                          const isAssigned = assignedIds.includes(m._id);
                           return (
                             <button
                               key={m._id}
                               type="button"
-                              onClick={() => handleToggleAssignee(m._id)}
+                              onClick={() => void handleToggleAssignee(m._id)}
                               className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-start hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
                             >
                               <UserAvatar name={m.fullName} url={m.avatarUrl} seed={m._id} size="sm" />
@@ -1156,6 +1235,11 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                                 <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{m.fullName}</span>
                                 <span className="block text-[11px] text-zinc-500 truncate">{m.jobTitle || m.email}</span>
                               </span>
+                              {!isAssigned && isOutsider(m._id) && (
+                                <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                  {tr("خارج المساحة", "Outside space")}
+                                </span>
+                              )}
                               <span
                                 className={`h-5 w-5 rounded-md border flex items-center justify-center ${
                                   isAssigned ? "bg-purple-600 border-purple-600 text-white" : "border-zinc-300 dark:border-zinc-600"
@@ -1190,18 +1274,31 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                 </div>
               </PropertyRow>
 
-              <PropertyRow icon={<CalendarDays className="h-4 w-4" />} label={tr("تاريخ البدء", "Start date")}>
-                <input type="date" value={startDate} onChange={(e) => handleStartDateChange(e.target.value)} className={inputBase} />
-              </PropertyRow>
+              {/* Full width so the time fits next to the date */}
+              <div className="md:col-span-2">
+                <PropertyRow icon={<CalendarDays className="h-4 w-4" />} label={tr("البداية", "Starts")}>
+                  <input
+                    type="datetime-local"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    onBlur={(e) => commitDate("startDate", e.target.value)}
+                    className={`${inputBase} sm:max-w-64 dark:[color-scheme:dark]`}
+                  />
+                </PropertyRow>
+              </div>
 
-              <PropertyRow icon={<CalendarDays className="h-4 w-4" />} label={tr("تاريخ التسليم", "Due date")}>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => handleDueDateChange(e.target.value)}
-                  className={`${inputBase} ${isOverdue ? "text-red-600 dark:text-red-400 font-semibold" : ""}`}
-                />
-              </PropertyRow>
+              <div className="md:col-span-2">
+                <PropertyRow icon={<CalendarDays className="h-4 w-4" />} label={tr("النهاية (التسليم)", "Due")}>
+                  <input
+                    type="datetime-local"
+                    value={dueDate}
+                    min={startDate || undefined}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    onBlur={(e) => commitDate("dueDate", e.target.value)}
+                    className={`${inputBase} sm:max-w-64 dark:[color-scheme:dark] ${isOverdue ? "text-red-600 dark:text-red-400 font-semibold" : ""}`}
+                  />
+                </PropertyRow>
+              </div>
 
               <div className="md:col-span-2">
                 <PropertyRow icon={<Tag className="h-4 w-4" />} label={tr("الوسوم", "Tags")}>
@@ -1324,6 +1421,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     value={descDraft}
                     onChange={setDescDraft}
                     members={memberCandidates}
+                    isOutside={isOutsider}
+                    canMention={approveOutsider}
                     autoFocus
                     minHeight={200}
                     maxHeight={520}
@@ -1827,6 +1926,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
               value={commentHtml}
               onChange={setCommentHtml}
               members={memberCandidates}
+              isOutside={isOutsider}
+              canMention={approveOutsider}
               variant="compact"
               minHeight={56}
               maxHeight={200}

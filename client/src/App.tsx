@@ -10,6 +10,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { TaskLinkPage } from "./pages/TaskLinkPage";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { useToastStore } from "./stores/useToastStore";
 
 // Initialize TanStack Query Client with optimal defaults for project management
@@ -45,6 +46,7 @@ function App() {
       <ThemeProvider>
         <AuthProvider>
           <BrowserRouter>
+            <AppErrorBoundary>
             <Routes>
               {/* Public Auth Routes */}
               <Route path="/login" element={<Login />} />
@@ -65,6 +67,7 @@ function App() {
               {/* Fallback Catch-all Route */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </AppErrorBoundary>
           </BrowserRouter>
           <ToastContainer />
           <ConfirmDialog />

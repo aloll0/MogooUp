@@ -49,6 +49,8 @@ export interface ITask extends Document {
   status: string; // e.g., 'to-do', 'in-progress', 'done'
   priority: TaskPriority;
   assignees: Types.ObjectId[];
+  /** People outside the task's space who were given access to this one task (mentioned/assigned with approval). */
+  viewers: Types.ObjectId[];
   reporterId: Types.ObjectId;
   startDate?: Date;
   dueDate?: Date;
@@ -137,6 +139,13 @@ const taskSchema = new Schema<ITask>(
       index: true,
     },
     assignees: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: "User",
+        index: true,
+      },
+    ],
+    viewers: [
       {
         type: Schema.Types.ObjectId,
         ref: "User",
