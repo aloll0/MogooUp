@@ -6,6 +6,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { RichTextEditor } from "./editor/RichTextEditor";
 import type { MentionCandidate } from "./editor/RichTextEditor";
 import { sanitizeHtml, isRichTextEmpty, extractMentionIds } from "../utils/richText";
+import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
+import type { SpaceAccess } from "../utils/spaceAccess";
 
 interface CreateTaskModalProps {
   isOpen: boolean;
@@ -15,14 +17,19 @@ interface CreateTaskModalProps {
     title: string;
     description: string;
     priority: "low" | "medium" | "high" | "urgent";
+    startDate?: string;
     dueDate?: string;
     assignees?: string[];
+    /** People outside the space who were given access to this task */
+    viewers?: string[];
   }) => void;
   isPending: boolean;
   lists?: any[];
   defaultListId?: string;
   /** Workspace members, for @mentions in the description */
   members?: any[];
+  /** Who sits outside the space the task is created in (they need approval to see it) */
+  spaceAccess?: SpaceAccess;
 }
 
 export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
@@ -33,6 +40,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   lists = [],
   defaultListId,
   members = [],
+  spaceAccess = NO_SPACE_ACCESS_CHECK,
 }) => {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === "ar";
@@ -41,8 +49,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDesc, setNewTaskDesc] = useState("");
   const [newTaskPriority, setNewTaskPriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
+  const [startDateStr, setStartDateStr] = useState("");
   const [dueDateStr, setDueDateStr] = useState("");
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+  // People outside the space that the creator approved to see this task
+  const [viewerIds, setViewerIds] = useState<string[]>([]);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -51,8 +62,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       setNewTaskTitle("");
       setNewTaskDesc("");
       setNewTaskPriority("medium");
+      setStartDateStr("");
       setDueDateStr("");
       setAssigneeIds([]);
+      setViewerIds([]);
     }
   }, [isOpen, defaultListId, lists]);
 
@@ -62,17 +75,30 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     .filter((m: any) => m?.userId?._id)
     .map((m: any) => ({ _id: m.userId._id, fullName: m.userId.fullName, email: m.userId.email, avatarUrl: m.userId.avatarUrl, jobTitle: m.userId.jobTitle }));
 
+  const datesInvalid = !!startDateStr && !!dueDateStr && new Date(dueDateStr).getTime() < new Date(startDateStr).getTime();
+
+  // Mentioning/assigning someone who can't see this space: ask first, then remember the approval
+  const approveOutsider = async (m: MentionCandidate): Promise<boolean> => {
+    if (!spaceAccess.isOutside(m._id) || viewerIds.includes(m._id)) return true;
+    const ok = await confirmTaskAccess(m.fullName, spaceAccess.spaceName, isAr);
+    if (ok) setViewerIds((prev) => (prev.includes(m._id) ? prev : [...prev, m._id]));
+    return ok;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
+    if (!newTaskTitle.trim() || datesInvalid) return;
 
     onSubmit({
       listId: selectedListId || defaultListId || lists[0]?._id,
       title: newTaskTitle.trim(),
       description: isRichTextEmpty(newTaskDesc) ? "" : sanitizeHtml(newTaskDesc),
       priority: newTaskPriority,
+      startDate: startDateStr ? new Date(startDateStr).toISOString() : undefined,
       dueDate: dueDateStr ? new Date(dueDateStr).toISOString() : undefined,
       assignees: assigneeIds,
+      // Only keep access for people who are still on the task (assigned or mentioned)
+      viewers: viewerIds.filter((id) => assigneeIds.includes(id) || extractMentionIds(newTaskDesc).includes(id)),
     });
   };
 
@@ -201,7 +227,14 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               <Users className="h-3.5 w-3.5 text-[#b57ede]" />
               <span>{isAr ? "موجّهة إلى (المسؤولين)" : "Assign to"}</span>
             </label>
-            <AssigneePicker members={mentionCandidates} value={assigneeIds} onChange={setAssigneeIds} currentUserId={user?.id} />
+            <AssigneePicker
+              members={mentionCandidates}
+              value={assigneeIds}
+              onChange={setAssigneeIds}
+              currentUserId={user?.id}
+              isOutside={spaceAccess.isOutside}
+              onBeforeAdd={approveOutsider}
+            />
           </div>
 
           {/* Description (Optional) */}
@@ -216,6 +249,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 value={newTaskDesc}
                 onChange={setNewTaskDesc}
                 members={mentionCandidates}
+                isOutside={spaceAccess.isOutside}
+                canMention={approveOutsider}
                 minHeight={110}
                 maxHeight={260}
                 className="bg-black/60! border-[#2d184a]!"
@@ -266,18 +301,36 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
             </div>
           </div>
 
-          {/* Due Date (Optional) */}
+          {/* Start and end, each with a date and a time (optional) */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5 text-[#b57ede]" />
-              <span>{isAr ? "تاريخ الاستحقاق (اختياري)" : "Due Date (Optional)"}</span>
+              <span>{isAr ? "موعد المهمة (اختياري)" : "Schedule (optional)"}</span>
             </label>
-            <input
-              type="datetime-local"
-              value={dueDateStr}
-              onChange={(e) => setDueDateStr(e.target.value)}
-              className="w-full bg-black/60 border border-[#2d184a] rounded-xl py-2.5 px-4 text-sm text-white outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 [color-scheme:dark] transition-all"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold text-zinc-500">{isAr ? "البداية" : "Starts"}</span>
+                <input
+                  type="datetime-local"
+                  value={startDateStr}
+                  onChange={(e) => setStartDateStr(e.target.value)}
+                  className="w-full bg-black/60 border rounded-xl py-2.5 px-3 text-sm text-white outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 [color-scheme:dark] transition-all border-[#2d184a]"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold text-zinc-500">{isAr ? "النهاية (التسليم)" : "Due"}</span>
+                <input
+                  type="datetime-local"
+                  value={dueDateStr}
+                  min={startDateStr || undefined}
+                  onChange={(e) => setDueDateStr(e.target.value)}
+                  className={`w-full bg-black/60 border rounded-xl py-2.5 px-3 text-sm text-white outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 [color-scheme:dark] transition-all ${datesInvalid ? "border-rose-500" : "border-[#2d184a]"}`}
+                />
+              </div>
+            </div>
+            {datesInvalid && (
+              <p className="text-xs font-semibold text-rose-400">{isAr ? "النهاية لازم تكون بعد البداية." : "The due time must be after the start."}</p>
+            )}
           </div>
 
           {/* Action Buttons */}
@@ -292,7 +345,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
             <button
               type="submit"
-              disabled={isPending || !newTaskTitle.trim()}
+              disabled={isPending || !newTaskTitle.trim() || datesInvalid}
               className="w-2/3 bg-[#b57ede] hover:bg-[#a668d2] active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none py-3 px-4 text-black font-black text-sm rounded-xl transition-all shadow-[0_0_25px_rgba(181,126,222,0.4)] flex items-center justify-center gap-2 cursor-pointer"
             >
               {isPending ? (

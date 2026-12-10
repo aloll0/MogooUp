@@ -29,7 +29,7 @@ export class AccessRequestService {
       throw new NotFoundError("This task does not exist or was deleted");
     }
     const task = (await TaskModel.findOne({ _id: oid(taskId), deleted: { $ne: true } })
-      .select("title workspaceId spaceId assignees reporterId")
+      .select("title workspaceId spaceId assignees reporterId viewers")
       .lean()
       .exec()) as any;
     if (!task) {
@@ -102,7 +102,10 @@ export class AccessRequestService {
       const inSpace =
         (space?.allowedMembers || []).some((m: any) => sameId(m, userId)) ||
         (membership.allowedSpaces || []).some((s: any) => sameId(s, task.spaceId));
-      const onTask = sameId(task.reporterId, userId) || (task.assignees || []).some((a: any) => sameId(a, userId));
+      const onTask =
+        sameId(task.reporterId, userId) ||
+        (task.assignees || []).some((a: any) => sameId(a, userId)) ||
+        (task.viewers || []).some((v: any) => sameId(v, userId));
       if (isAdmin || inSpace || onTask) return granted;
     }
 
