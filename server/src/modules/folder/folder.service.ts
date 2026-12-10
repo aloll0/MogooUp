@@ -3,6 +3,7 @@ import { spaceRepository } from "../space/space.repository";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { IFolder } from "./folder.model";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
+import { canManageWorkspace } from "../../utils/permissions";
 
 export class FolderService {
   async createFolder(spaceId: string, name: string, userId: string): Promise<IFolder> {
@@ -11,9 +12,8 @@ export class FolderService {
       throw new NotFoundError("Space not found");
     }
 
-    // Verify user can write to space (Manager, Admin, Owner in workspace)
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // System admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Insufficient permissions to create folders in this space");
     }
 

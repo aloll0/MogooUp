@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { ClientProjectModel } from "./clientProject.model";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
+import { canManageWorkspace } from "../../utils/permissions";
 
 export class ClientProjectController {
   list = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -31,9 +32,8 @@ export class ClientProjectController {
       const userId = req.user!.userId;
       const { clientName, description, services, notes, documents } = req.body;
 
-      // Verify privileges (Only Owner, Admin, Manager)
-      const membership = await workspaceRepository.findMembership(workspaceId, userId);
-      if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+      // Verify privileges (system admins, the company owner, or its owners/admins/managers)
+      if (!(await canManageWorkspace(workspaceId, userId, ["owner", "admin", "manager"]))) {
         throw new ForbiddenError("Only workspace managers, admins, or owners can create client profiles");
       }
 
@@ -73,9 +73,8 @@ export class ClientProjectController {
       const { workspaceId, clientId } = req.params;
       const userId = req.user!.userId;
 
-      // Verify privileges
-      const membership = await workspaceRepository.findMembership(workspaceId, userId);
-      if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+      // Verify privileges (system admins, the company owner, or its owners/admins/managers)
+      if (!(await canManageWorkspace(workspaceId, userId, ["owner", "admin", "manager"]))) {
         throw new ForbiddenError("Only workspace managers, admins, or owners can modify client profiles");
       }
 
@@ -104,9 +103,8 @@ export class ClientProjectController {
       const { workspaceId, clientId } = req.params;
       const userId = req.user!.userId;
 
-      // Verify privileges
-      const membership = await workspaceRepository.findMembership(workspaceId, userId);
-      if (!membership || !["owner", "admin"].includes(membership.role)) {
+      // Verify privileges (system admins, the company owner, or its owners/admins)
+      if (!(await canManageWorkspace(workspaceId, userId, ["owner", "admin"]))) {
         throw new ForbiddenError("Only workspace owners or admins can delete client profiles");
       }
 

@@ -3,6 +3,7 @@ import { spaceRepository } from "../space/space.repository";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { IList } from "./list.model";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
+import { canManageWorkspace } from "../../utils/permissions";
 import mongoose from "mongoose";
 
 export class ListService {
@@ -18,9 +19,8 @@ export class ListService {
       throw new NotFoundError("Space not found");
     }
 
-    // Verify workspace membership with edit access
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // System admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Insufficient permissions to create lists in this space");
     }
 
@@ -53,9 +53,8 @@ export class ListService {
       throw new NotFoundError("Associated Space not found");
     }
 
-    // Verify membership permissions
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // System admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Insufficient permissions to modify lists");
     }
 
@@ -78,9 +77,8 @@ export class ListService {
       throw new NotFoundError("Associated Space not found");
     }
 
-    // Verify membership permissions
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // System admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Insufficient permissions to delete lists");
     }
 

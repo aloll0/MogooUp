@@ -4,6 +4,7 @@ import { ISpace } from "./space.model";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
 import mongoose from "mongoose";
 import { TaskModel } from "../task/task.model";
+import { canManageWorkspace } from "../../utils/permissions";
 
 export class SpaceService {
   async createSpace(
@@ -15,9 +16,8 @@ export class SpaceService {
     allowedMembers: string[] | undefined,
     userId: string
   ): Promise<ISpace> {
-    // 1. Verify user membership in workspace and roles (Managers/Admins/Owners only)
-    const membership = await workspaceRepository.findMembership(workspaceId, userId);
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // 1. System admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(workspaceId, userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Insufficient privileges to create a Space in this workspace");
     }
 
@@ -179,12 +179,7 @@ export class SpaceService {
       throw new NotFoundError("Space not found");
     }
 
-    const workspace = await workspaceRepository.findById(space.workspaceId.toString());
-    const isOwner = workspace && (workspace.ownerId?.toString() === userId || (workspace.ownerId as any)?._id?.toString() === userId);
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    const canManage =
-      isOwner ||
-      (membership && membership.status === "active" && (["owner", "admin"].includes(membership.role) || membership.permissions?.canManageSpaces));
+    const canManage = await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin"], "canManageSpaces");
     if (!canManage) {
       throw new ForbiddenError("You don't have permission to edit this space");
     }
@@ -207,11 +202,8 @@ export class SpaceService {
       throw new NotFoundError("Space not found");
     }
 
-    const workspace = await workspaceRepository.findById(space.workspaceId.toString());
-    const isOwner = workspace && (workspace.ownerId?.toString() === userId || (workspace.ownerId as any)?._id?.toString() === userId);
-    // Verify requesting user is owner or admin in the workspace
-    const membership = await workspaceRepository.findMembership(space.workspaceId.toString(), userId);
-    if (!isOwner && (!membership || !["owner", "admin"].includes(membership.role))) {
+    // System admins, the company owner, or its owners/admins
+    if (!(await canManageWorkspace(space.workspaceId.toString(), userId, ["owner", "admin"]))) {
       throw new ForbiddenError("Only workspace owners or admins can delete project spaces");
     }
 

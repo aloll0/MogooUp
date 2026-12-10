@@ -1,6 +1,7 @@
 import { GoalModel, IGoal } from "./goal.model";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
+import { canManageWorkspace } from "../../utils/permissions";
 import mongoose from "mongoose";
 
 export class GoalService {
@@ -64,9 +65,8 @@ export class GoalService {
       throw new NotFoundError("Goal not found");
     }
 
-    const membership = await workspaceRepository.findMembership(goal.workspaceId.toString(), userId);
-    // Limit goal deletion to owner, admin or manager roles
-    if (!membership || !["owner", "admin", "manager"].includes(membership.role)) {
+    // Limit goal deletion to system admins, the company owner, or its owners/admins/managers
+    if (!(await canManageWorkspace(goal.workspaceId.toString(), userId, ["owner", "admin", "manager"]))) {
       throw new ForbiddenError("Only workspace managers, admins or owners can delete goals");
     }
 
