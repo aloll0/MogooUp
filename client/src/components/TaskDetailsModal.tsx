@@ -224,7 +224,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   // Workspace role checks
   const currentUserMemberObj = workspaceMembers.find((m) => m.userId?._id === user?.id || m.userId === user?.id);
-  const currentUserRole = currentUserMemberObj?.role || (user?.isSystemAdmin ? "owner" : "member");
+  // System admins manage every company, whatever their membership row says (same as the dashboard)
+  const currentUserRole = user?.isSystemAdmin ? "owner" : currentUserMemberObj?.role || "member";
   const canModifyTask = ["owner", "admin", "manager"].includes(currentUserRole);
   const canDuplicate = currentUserRole !== "guest" && currentUserMemberObj?.permissions?.canCreateTasks !== false;
 
