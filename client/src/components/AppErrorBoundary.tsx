@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, RotateCw, Home } from "lucide-react";
+import { hideSplash } from "../utils/splash";
 
 interface State {
   hasError: boolean;
@@ -17,6 +18,7 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
   }
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
+    hideSplash();
     console.error("App crashed while rendering:", error, info.componentStack);
   }
 
