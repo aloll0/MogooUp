@@ -289,3 +289,44 @@
 .dark .rich-content .mention-me { color: #fde047; }
 .rich-editable:focus { outline: none; }
 .rich-editable .mention { cursor: default; }
+
+/* ───────── Nesr brand: eagle video + sign-in screen ───────── */
+/* The eagle video's edges melt into the page so no rectangle shows */
+.nesr-video {
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+  animation: nesr-emerge 1.2s 0.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.auth-blob-1 { animation: auth-drift-1 18s ease-in-out infinite alternate; }
+.auth-blob-2 { animation: auth-drift-2 22s ease-in-out infinite alternate; }
+.auth-blob-3 { animation: auth-drift-3 16s ease-in-out infinite alternate; }
+.auth-grid {
+  background-image: linear-gradient(rgba(181, 126, 222, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(181, 126, 222, 0.07) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 10%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 10%, transparent 75%);
+}
+.auth-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+.auth-btn:not(:disabled):hover::after { animation: auth-btn-shine 0.9s ease; }
+
+@keyframes nesr-emerge {
+  from { opacity: 0; transform: scale(0.92); filter: blur(10px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes auth-drift-1 { to { transform: translate3d(8%, 10%, 0) scale(1.1); } }
+@keyframes auth-drift-2 { to { transform: translate3d(-10%, -8%, 0) scale(1.15); } }
+@keyframes auth-drift-3 { to { transform: translate3d(-14%, 12%, 0) scale(0.9); } }
+@keyframes auth-btn-shine { to { transform: translateX(130%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nesr-video, .auth-blob-1, .auth-blob-2, .auth-blob-3, .auth-btn::after { animation: none !important; }
+}

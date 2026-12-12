@@ -9,15 +9,157 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="preload" as="image" href="/nesr-poster.webp" type="image/webp" />
     <title>Arab Pro | عرب برو</title>
     <style>
       html, body {
         background-color: #000000;
         color: #ffffff;
       }
+
+      /* ───────── Opening splash: the Nesr eagle video ───────── */
+      #app-splash {
+        position: fixed; inset: 0; z-index: 2147483000; overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(120% 90% at 50% 42%, #120a22 0%, #08050f 55%, #000 100%);
+        font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
+        transition: opacity .6s .45s ease;
+      }
+      #app-splash * { box-sizing: border-box; }
+      #app-splash.sp-out { opacity: 0; pointer-events: none; }
+
+      .sp-sky { position: absolute; inset: 0; pointer-events: none; transition: opacity .4s ease; }
+      #app-splash.sp-out .sp-sky { opacity: 0; }
+      .sp-nebula { position: absolute; inset: -25%;
+        background:
+          radial-gradient(30% 24% at 20% 72%, rgba(132,62,192,.16), transparent 70%),
+          radial-gradient(26% 20% at 82% 24%, rgba(181,126,222,.10), transparent 70%);
+        animation: sp-fade 1.4s ease both, sp-drift 16s ease-in-out infinite alternate; }
+      .sp-stars i { position: absolute; border-radius: 50%; background: #e9d5ff; opacity: 0; animation: sp-twinkle ease-in-out infinite; }
+
+      .sp-stage { position: relative; display: flex; flex-direction: column; align-items: center; width: 100%; }
+      /* The video is 960x438 (bars cropped); its edges melt into the page */
+      .sp-scene { position: relative; width: min(1000px, 112vw, calc((100vh - 170px) * 2.19)); aspect-ratio: 960 / 438; }
+      .sp-exit { position: absolute; inset: 0; transition: transform 1s cubic-bezier(.5,.05,.65,.45), opacity .5s .5s ease, filter .6s .35s ease; }
+      #app-splash.sp-out .sp-exit { transform: scale(2.4) translateY(-4%); opacity: 0; filter: blur(4px); }
+      .sp-media { position: absolute; inset: 0;
+        -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+        mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 58%, transparent 100%);
+        animation: sp-emerge 1.3s .1s cubic-bezier(.2,.8,.2,1) both; }
+      .sp-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+
+      .sp-text { position: relative; margin-top: calc(min(1000px, 112vw, calc((100vh - 170px) * 2.19)) * -0.035); display: flex; flex-direction: column; align-items: center; }
+      .sp-word { font-size: clamp(30px, 6.5vw, 46px); font-weight: 700; line-height: 1.15; letter-spacing: 0;
+        background: linear-gradient(180deg, #ffffff 35%, #d8b4fe 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        clip-path: inset(0 0 0 100%); animation: sp-wipe 1s .9s cubic-bezier(.7,0,.2,1) forwards; }
+      [data-sp-lang="en"] .sp-word { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 800; letter-spacing: .3em; margin-inline-start: .3em;
+        font-size: clamp(22px, 5vw, 32px); clip-path: inset(0 100% 0 0); }
+      .sp-tag { margin-top: 6px; font-size: 14px; font-weight: 500; color: rgba(216,180,254,.8); animation: sp-rise-in .9s 1.3s ease both; }
+      [data-sp-lang="en"] .sp-tag { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; font-size: 11px; }
+      .sp-bar { position: relative; width: 150px; height: 2px; margin-top: 18px; border-radius: 2px; overflow: hidden; background: rgba(181,126,222,.14);
+        animation: sp-fade .6s 1.4s ease both; }
+      .sp-bar span { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #d8b4fe, #c6ff00, transparent);
+        animation: sp-scan 1.4s 1.4s cubic-bezier(.6,0,.4,1) infinite; }
+      .sp-hint { height: 18px; margin-top: 12px; font-size: 12px; color: rgba(255,255,255,.45); opacity: 0; transition: opacity .6s ease; }
+      #app-splash.sp-slow .sp-hint { opacity: 1; }
+      .sp-word, .sp-tag, .sp-bar, .sp-hint { transition: opacity .35s ease, transform .5s ease; }
+      #app-splash.sp-out .sp-word, #app-splash.sp-out .sp-tag, #app-splash.sp-out .sp-bar, #app-splash.sp-out .sp-hint { opacity: 0 !important; transform: translateY(14px); }
+
+      /* Reloads later in the same session: shorter show */
+      #app-splash.sp-quick .sp-media { animation-duration: .6s; animation-delay: 0s; }
+      #app-splash.sp-quick .sp-word { animation-delay: .15s; animation-duration: .6s; }
+      #app-splash.sp-quick .sp-tag, #app-splash.sp-quick .sp-bar, #app-splash.sp-quick .sp-bar span { animation-delay: .3s; }
+
+      @keyframes sp-fade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes sp-drift { from { transform: translate3d(-2%, -1%, 0); } to { transform: translate3d(2%, 2%, 0) scale(1.06); } }
+      @keyframes sp-twinkle { 0%, 100% { opacity: 0; } 50% { opacity: var(--o, .7); } }
+      @keyframes sp-emerge { from { opacity: 0; transform: scale(.9); filter: blur(12px); } to { opacity: 1; transform: none; filter: blur(0); } }
+      @keyframes sp-wipe { to { clip-path: inset(0 0 0 0); } }
+      @keyframes sp-rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      @keyframes sp-scan { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+
+      @media (prefers-reduced-motion: reduce) {
+        #app-splash *, #app-splash *::before, #app-splash *::after { animation: none !important; transition: none !important; }
+        .sp-word { clip-path: none; }
+        .sp-stars { display: none; }
+      }
     </style>
   </head>
   <body class="dark bg-black text-white antialiased">
+    <div id="app-splash" aria-hidden="true">
+      <div class="sp-sky">
+        <div class="sp-nebula"></div>
+        <div class="sp-stars" id="sp-stars"></div>
+      </div>
+      <div class="sp-stage">
+        <div class="sp-scene">
+          <div class="sp-exit">
+            <div class="sp-media">
+              <video id="sp-video" src="/nesr-eagle.mp4" poster="/nesr-poster.webp" autoplay muted loop playsinline preload="auto" disablepictureinpicture></video>
+            </div>
+          </div>
+        </div>
+        <div class="sp-text">
+          <div class="sp-word" id="sp-word">عرب برو</div>
+          <div class="sp-tag" id="sp-tag">حيث يُدار العمل بعين النسر</div>
+          <div class="sp-bar"><span></span></div>
+          <div class="sp-hint" id="sp-hint">نجهّز لك المنصة، لحظات...</div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById("app-splash");
+        if (!el) return;
+        var lang = "en";
+        try { lang = localStorage.getItem("taskflow_language") || "en"; } catch (e) {}
+        if (lang !== "ar") {
+          el.setAttribute("data-sp-lang", "en");
+          el.setAttribute("dir", "ltr");
+          document.getElementById("sp-word").textContent = "ARAB PRO";
+          document.getElementById("sp-tag").textContent = "Work, seen through an eagle’s eye";
+          document.getElementById("sp-hint").textContent = "Getting things ready…";
+        }
+        var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var video = document.getElementById("sp-video");
+        if (reduce && video) { video.removeAttribute("autoplay"); video.pause(); }
+        else if (video) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+        var seen = false;
+        try { seen = sessionStorage.getItem("nesr_splash_seen") === "1"; sessionStorage.setItem("nesr_splash_seen", "1"); } catch (e) {}
+        if (seen) el.classList.add("sp-quick");
+        var start = Date.now();
+        // First open in a session: let the eagle beat its wings at least once
+        var minShow = reduce ? 400 : seen ? 1300 : 3400;
+
+        if (!reduce) {
+          var stars = document.getElementById("sp-stars");
+          for (var i = 0; i < 40; i++) {
+            var s = document.createElement("i"), d = Math.random() < .15 ? 2.2 : 1 + Math.random();
+            s.style.cssText = "left:" + (Math.random() * 100) + "%;top:" + (Math.random() * 100) + "%;width:" + d + "px;height:" + d + "px;--o:" + (.3 + Math.random() * .5) +
+              ";animation-duration:" + (2.5 + Math.random() * 4) + "s;animation-delay:" + (Math.random() * 3) + "s";
+            stars.appendChild(s);
+          }
+        }
+
+        var slow = setTimeout(function () { el.classList.add("sp-slow"); }, 6000);
+        var done = false;
+        // Called by the app (src/utils/splash.ts) once it knows who is signed in
+        window.__hideSplash = function () {
+          if (done) return;
+          done = true;
+          setTimeout(function () {
+            clearTimeout(slow);
+            el.classList.add("sp-out");
+            setTimeout(function () {
+              if (video) { video.pause(); video.removeAttribute("src"); video.load(); }
+              if (el.parentNode) el.parentNode.removeChild(el);
+            }, 1150);
+          }, Math.max(0, minShow - (Date.now() - start)));
+        };
+        // Never trap the page behind the splash
+        setTimeout(window.__hideSplash, 25000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

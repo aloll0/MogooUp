@@ -1,7 +1,7 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AuthProvider } from "./contexts/AuthContext";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { Login } from "./features/auth/Login";
 import { Register } from "./features/auth/Register";
@@ -13,6 +13,7 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { useToastStore } from "./stores/useToastStore";
 import { inUiLanguage } from "./utils/apiErrors";
+import { hideSplash } from "./utils/splash";
 
 // Initialize TanStack Query Client with optimal defaults for project management
 const queryClient = new QueryClient({
@@ -24,6 +25,15 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+/** Fades out the opening splash (index.html) once we know who is signed in. */
+const SplashGate: React.FC = () => {
+  const { isLoading } = useAuth();
+  React.useEffect(() => {
+    if (!isLoading) hideSplash();
+  }, [isLoading]);
+  return null;
+};
 
 function App() {
   React.useEffect(() => {
@@ -46,6 +56,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
+          <SplashGate />
           <BrowserRouter>
             <AppErrorBoundary>
             <Routes>
