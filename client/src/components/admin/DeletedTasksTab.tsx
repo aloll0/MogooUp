@@ -21,6 +21,7 @@ import { taskflowService } from "../../services/taskflowService";
 import { useToastStore } from "../../stores/useToastStore";
 import { useConfirmStore } from "../../stores/useConfirmStore";
 import { richTextToPlain, toSafeHtml } from "../../utils/richText";
+import { columnLabel } from "../../utils/taskLabels";
 import { Card, LoadingState, EmptyState, SearchInput, Avatar, Badge } from "./adminUi";
 import { btn, selectCls, getStatusMeta, getPriorityMeta, formatDate, formatDateTime, formatRelative, errMsg } from "./adminUtils";
 
@@ -150,7 +151,7 @@ export const DeletedTasksTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
                       {task.listId?.name && (
                         <>
                           <ChevronLeft className="h-3 w-3 ltr:rotate-180 opacity-60" />
-                          <span>{task.listId.name}</span>
+                          <span>{columnLabel(task.listId.name, isAr ? "ar" : "en")}</span>
                         </>
                       )}
                     </p>
@@ -270,7 +271,7 @@ export const DeletedTasksTab: React.FC<{ isAr: boolean }> = ({ isAr }) => {
               <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {[
                   { icon: Building2, label: isAr ? "الشركة" : "Company", value: inspectTask.workspaceId?.name || "—" },
-                  { icon: Layers, label: isAr ? "القسم ← العمود" : "Space → Column", value: `${inspectTask.spaceId?.name || "—"} · ${inspectTask.listId?.name || "—"}` },
+                  { icon: Layers, label: isAr ? "القسم ← العمود" : "Space → Column", value: `${inspectTask.spaceId?.name || "—"} · ${inspectTask.listId?.name ? columnLabel(inspectTask.listId.name, isAr ? "ar" : "en") : "—"}` },
                   { icon: Briefcase, label: isAr ? "مشروع العميل" : "Client project", value: inspectTask.clientProjectId?.clientName || inspectTask.projectName || "—" },
                   {
                     icon: CalendarDays,

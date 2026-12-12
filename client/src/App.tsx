@@ -12,6 +12,7 @@ import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { useToastStore } from "./stores/useToastStore";
+import { inUiLanguage } from "./utils/apiErrors";
 
 // Initialize TanStack Query Client with optimal defaults for project management
 const queryClient = new QueryClient({
@@ -27,11 +28,11 @@ const queryClient = new QueryClient({
 function App() {
   React.useEffect(() => {
     const handleError = (event: ErrorEvent) => {
-      useToastStore.getState().addToast(event.message || "An unexpected error occurred", "error");
+      useToastStore.getState().addToast(inUiLanguage(event.message || "An unexpected error occurred", "صار خطأ غير متوقع، حدّث الصفحة وجرّب مرة ثانية."), "error");
     };
     const handleRejection = (event: PromiseRejectionEvent) => {
       const msg = event.reason?.response?.data?.error?.message || event.reason?.message || String(event.reason) || "Promise rejection error";
-      useToastStore.getState().addToast(msg, "error");
+      useToastStore.getState().addToast(inUiLanguage(msg, "صار خطأ غير متوقع، جرّب مرة ثانية."), "error");
     };
     window.addEventListener("error", handleError);
     window.addEventListener("unhandledrejection", handleRejection);

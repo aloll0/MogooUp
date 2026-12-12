@@ -27,7 +27,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   tasks,
   members,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isAr = i18n.language === "ar";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
+  const locale = isAr ? "ar-EG" : "en-US";
+  const tasksWord = (n: number) => (isAr ? (n >= 3 && n <= 10 ? "مهام" : "مهمة") : "tasks");
   const printContainerRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -66,7 +70,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     ).length;
 
     return {
-      fullName: m.userId?.fullName || "Deleted User",
+      fullName: m.userId?.fullName || tr("مستخدم محذوف", "Deleted User"),
       avatarUrl: m.userId?.avatarUrl,
       role: m.role,
       total: assignedCount,
@@ -232,7 +236,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                           {task.title}
                         </span>
                         <span className="text-[10px] font-bold text-red-500">
-                          {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : ""}
+                          {task.dueDate ? new Date(task.dueDate).toLocaleDateString(locale) : ""}
                         </span>
                       </div>
                     ))}
@@ -275,7 +279,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                           </span>
                         </div>
                         <span className="font-bold text-zinc-500 dark:text-zinc-400">
-                          {member.completed} / {member.total} tasks
+                          {member.completed} / {member.total} {tasksWord(member.total)}
                         </span>
                       </div>
                       
@@ -487,6 +491,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
         <div 
           ref={printContainerRef}
           id="dashboard-print-content"
+          dir={isAr ? "rtl" : "ltr"}
           style={{
             padding: "32px",
             color: "#18181b",
@@ -509,39 +514,39 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
                 {t("sidebar.currentWorkspace")}: <span style={{ color: "#000000", fontWeight: "900" }}>{workspaceName}</span>
               </p>
             </div>
-            <div style={{ textAlign: "right", fontSize: "12px", fontWeight: "700", color: "#a1a1aa" }}>
-              <p>{new Date().toLocaleDateString(undefined, { dateStyle: "long" })}</p>
-              <p>Arab Pro Analytics</p>
+            <div style={{ textAlign: isAr ? "left" : "right", fontSize: "12px", fontWeight: "700", color: "#a1a1aa" }}>
+              <p>{new Date().toLocaleDateString(locale, { dateStyle: "long" })}</p>
+              <p>{tr("تحليلات عرب برو", "Arab Pro Analytics")}</p>
             </div>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "24px", marginTop: "24px", flex: 1 }}>
             {/* Widget 1 */}
             <div style={{ backgroundColor: "#ffffff", border: "1px solid #e4e4e7", borderRadius: "12px", padding: "20px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
+              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: isAr ? "right" : "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
                 {t("stats.widgetCompletionTitle")}
               </h3>
               <div style={{ textAlign: "center" }}>
                 <p style={{ fontSize: "36px", fontWeight: "900", color: "#7c3aed" }}>{completionPercentage}%</p>
                 <p style={{ fontSize: "12px", color: "#71717a", fontWeight: "700", marginTop: "4px" }}>
-                  {completedTasks.length} / {totalTasks} {t("tasksCount")} Completed
+                  {isAr ? `${completedTasks.length} من ${totalTasks} مهمة مكتملة` : `${completedTasks.length} / ${totalTasks} ${t("tasksCount")} Completed`}
                 </p>
               </div>
             </div>
 
             {/* Widget 2 */}
             <div style={{ backgroundColor: "#ffffff", border: "1px solid #e4e4e7", borderRadius: "12px", padding: "20px" }}>
-              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
+              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: isAr ? "right" : "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
                 {t("stats.widgetOverdueTitle")}
               </h3>
               <p style={{ fontSize: "14px", fontWeight: "700", color: "#ef4444", marginBottom: "8px" }}>
-                {overdueTasks.length} {t("stats.overdue")} Tasks Outstanding
+                {isAr ? `${overdueTasks.length} ${overdueTasks.length >= 3 && overdueTasks.length <= 10 ? "مهام متأخرة" : "مهمة متأخرة"}` : `${overdueTasks.length} ${t("stats.overdue")} Tasks Outstanding`}
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px" }}>
                 {overdueTasks.slice(0, 3).map((task) => (
                   <div key={task._id} style={{ display: "flex", justifyContent: "space-between" }}>
                     <span style={{ fontWeight: "600", color: "#3f3f46", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", maxWidth: "180px" }}>{task.title}</span>
-                    <span style={{ color: "#ef4444", fontWeight: "800" }}>{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : ""}</span>
+                    <span style={{ color: "#ef4444", fontWeight: "800" }}>{task.dueDate ? new Date(task.dueDate).toLocaleDateString(locale) : ""}</span>
                   </div>
                 ))}
               </div>
@@ -549,14 +554,14 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
             {/* Widget 3 */}
             <div style={{ backgroundColor: "#ffffff", border: "1px solid #e4e4e7", borderRadius: "12px", padding: "20px" }}>
-              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
+              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: isAr ? "right" : "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
                 {t("stats.widgetMembersTitle")}
               </h3>
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
                 {memberWorkloads.slice(0, 3).map((m, idx) => (
                   <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ fontWeight: "700", color: "#3f3f46" }}>{m.fullName}</span>
-                    <span style={{ fontWeight: "700", color: "#71717a" }}>{m.completed} / {m.total} tasks</span>
+                    <span style={{ fontWeight: "700", color: "#71717a" }}>{m.completed} / {m.total} {tasksWord(m.total)}</span>
                   </div>
                 ))}
               </div>
@@ -564,7 +569,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
             {/* Widget 4 */}
             <div style={{ backgroundColor: "#ffffff", border: "1px solid #e4e4e7", borderRadius: "12px", padding: "20px" }}>
-              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
+              <h3 style={{ fontSize: "12px", fontWeight: "700", color: "#71717a", textTransform: "uppercase", marginBottom: "12px", width: "100%", textAlign: isAr ? "right" : "left", borderBottom: "1px solid #e4e4e7", paddingBottom: "4px" }}>
                 {t("stats.widgetPriorityTitle")}
               </h3>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px", fontSize: "12px", fontWeight: "600" }}>

@@ -69,7 +69,7 @@ export const Register: React.FC = () => {
       setIsSuccess(true);
     } catch (err: any) {
       const errorMessage =
-        err?.response?.data?.error?.message || "Registration failed. Please try again.";
+        err?.response?.data?.error?.message || (i18n.language === "ar" ? "ما قدرنا نسوّي الحساب، جرّب مرة ثانية." : "Registration failed. Please try again.");
       setApiError(errorMessage);
     }
   };

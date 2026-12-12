@@ -13,7 +13,9 @@ interface TimeTrackerWidgetProps {
 }
 
 export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isAr = i18n.language === "ar";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
@@ -101,7 +103,7 @@ export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) =
 
     const hoursVal = Number(logHours);
     if (isNaN(hoursVal) || hoursVal <= 0) {
-      useToastStore.getState().addToast("Please enter a valid number of hours.", "warning");
+      useToastStore.getState().addToast(tr("اكتب عدد ساعات صحيح.", "Please enter a valid number of hours."), "warning");
       return;
     }
 
@@ -134,7 +136,7 @@ export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) =
       queryClient.invalidateQueries({ queryKey: ["task", task._id] });
     } catch (err) {
       console.error("Failed to log tracked time", err);
-      useToastStore.getState().addToast("Error saving time log.", "error");
+      useToastStore.getState().addToast(tr("ما قدرنا نحفظ الوقت المسجّل.", "Error saving time log."), "error");
     } finally {
       setIsSaving(false);
     }
@@ -175,7 +177,7 @@ export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) =
               {!isMinimized && (
                 <div className="text-xs">
                   <span className="text-zinc-500 uppercase font-extrabold text-[9px] tracking-wider block mb-1">
-                    Currently Tracking
+                    {tr("يتم التتبع الحين", "Currently Tracking")}
                   </span>
                   <div className="font-bold text-zinc-900 dark:text-zinc-200 truncate">{activeTaskTitle}</div>
                 </div>
@@ -304,7 +306,7 @@ export const TimeTrackerWidget: React.FC<TimeTrackerWidgetProps> = ({ tasks }) =
                 <textarea
                   value={logComment}
                   onChange={(e) => setLogComment(e.target.value)}
-                  placeholder="What work did you accomplish?"
+                  placeholder={tr("وش الشغل اللي خلصته؟", "What work did you accomplish?")}
                   className="w-full bg-zinc-55 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl py-2 px-3 text-sm h-24 focus:outline-hidden focus:ring-2 focus:ring-purple-500/50 resize-none text-zinc-900 dark:text-zinc-100"
                 />
               </div>

@@ -1065,7 +1065,7 @@ export const ClientProjectsTab: React.FC<ClientProjectsTabProps> = ({
             {/* PDF Cover Header */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "3px solid #7c3aed", paddingBottom: "20px", marginBottom: "30px" }}>
               <div>
-                <h1 style={{ fontSize: "24px", fontWeight: "900", color: "#6d28d9", margin: 0 }}>Arab Pro</h1>
+                <h1 style={{ fontSize: "24px", fontWeight: "900", color: "#6d28d9", margin: 0 }}>{isAr ? "عرب برو" : "Arab Pro"}</h1>
                 <p style={{ 
                   fontSize: "11px", 
                   fontWeight: "700", 

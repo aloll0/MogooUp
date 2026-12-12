@@ -50,7 +50,7 @@ import type { RichTextEditorHandle, MentionCandidate } from "./editor/RichTextEd
 import { RichTextContent } from "./editor/RichTextContent";
 import { UserAvatar } from "./UserAvatar";
 import { sanitizeHtml, isRichTextEmpty, extractMentionIds, readImageAsDataUrl } from "../utils/richText";
-import { statusMeta, priorityMeta, PRIORITIES, formatRelativeTime, formatDateTime } from "../utils/taskLabels";
+import { statusMeta, priorityMeta, PRIORITIES, formatRelativeTime, formatDateTime, columnLabel } from "../utils/taskLabels";
 import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
 import type { SpaceAccess } from "../utils/spaceAccess";
 
@@ -915,7 +915,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                 <Layers className="h-3.5 w-3.5" />
-                <span>{currentList?.name || tr("مهمة", "Task")}</span>
+                <span>{currentList?.name ? columnLabel(currentList.name, lang) : tr("مهمة", "Task")}</span>
                 {isOverdue && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 font-semibold">
                     <AlertTriangle className="h-3 w-3" />
@@ -1008,7 +1008,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                       >
                         {(field.options as any[]).map((o: any) => (
                           <option key={o._id} value={o._id}>
-                            {o.name}
+                            {field.options === lists ? columnLabel(o.name, lang) : o.name}
                           </option>
                         ))}
                       </select>
@@ -1074,7 +1074,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                     >
                       {allLists.map((l: any) => (
                         <option key={l._id} value={l._id}>
-                          {l.name}
+                          {columnLabel(l.name, lang)}
                         </option>
                       ))}
                     </select>
@@ -1145,7 +1145,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   <select value={listId} onChange={(e) => handleListChange(e.target.value)} className={`${inputBase} ps-8 appearance-none font-medium`}>
                     {allLists.map((l) => (
                       <option key={l._id} value={l._id}>
-                        {l.name}
+                        {columnLabel(l.name, lang)}
                       </option>
                     ))}
                   </select>

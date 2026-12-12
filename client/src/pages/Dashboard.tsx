@@ -102,6 +102,7 @@ export const Dashboard: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const isAr = i18n.language === "ar";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
 
   const { workspaceId, tab, spaceId, userId: profileUserId } = useParams();
   const navigate = useNavigate();
@@ -658,7 +659,7 @@ export const Dashboard: React.FC = () => {
     },
     onError: (err: any, _taskId, context) => {
       // Display the error to the user
-      const errMsg = err?.response?.data?.error?.message || err?.message || "Failed to delete task";
+      const errMsg = err?.response?.data?.error?.message || err?.message || tr("ما قدرنا نحذف المهمة", "Failed to delete task");
       useToastStore.getState().addToast(errMsg, "error");
 
       // Rollback to the previous values on error
@@ -680,10 +681,10 @@ export const Dashboard: React.FC = () => {
     mutationFn: taskflowService.deleteList,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lists", activeSpace?._id] });
-      useToastStore.getState().addToast("Column deleted successfully", "success");
+      useToastStore.getState().addToast(tr("انحذف العمود", "Column deleted successfully"), "success");
     },
     onError: (err: any) => {
-      useToastStore.getState().addToast(err?.response?.data?.error?.message || "Failed to delete column", "error");
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || tr("ما قدرنا نحذف العمود", "Failed to delete column"), "error");
     }
   });
 
@@ -753,7 +754,7 @@ export const Dashboard: React.FC = () => {
       useToastStore.getState().addToast(t('workspaceMembersModal.memberRemovedSuccess', { defaultValue: "Member removed successfully" }), "success");
     },
     onError: (err: any) => {
-      useToastStore.getState().addToast(err?.response?.data?.error?.message || "Failed to remove member", "error");
+      useToastStore.getState().addToast(err?.response?.data?.error?.message || tr("ما قدرنا نشيل العضو", "Failed to remove member"), "error");
     },
   });
 
@@ -823,7 +824,7 @@ export const Dashboard: React.FC = () => {
               <button
                 onClick={() => setIsMobileSidebarOpen(false)}
                 className="p-1.5 hover:bg-zinc-200 dark:hover:bg-white/5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg transition-all cursor-pointer shrink-0"
-                title="Close"
+                title={tr("إغلاق", "Close")}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1080,7 +1081,7 @@ export const Dashboard: React.FC = () => {
           {/* Powered by logo footer */}
           {!collapsed && (
             <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-[#1f1233] flex flex-col gap-1 items-center justify-center bg-zinc-50 dark:bg-black/40">
-              <span className="text-[8px] font-mono tracking-widest text-[#843ec0] dark:text-[#b57ede]/70 uppercase font-semibold">ARAB PRO ENTERPRISE</span>
+              <span className="text-[8px] font-mono tracking-widest text-[#843ec0] dark:text-[#b57ede]/70 uppercase font-semibold">{tr("عرب برو", "ARAB PRO ENTERPRISE")}</span>
             </div>
           )}
 
@@ -1158,7 +1159,7 @@ export const Dashboard: React.FC = () => {
                 <button
                   onClick={() => setIsMobileSidebarOpen(true)}
                   className="md:hidden p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer shrink-0"
-                  title="Open navigation menu"
+                  title={tr("فتح القائمة", "Open navigation menu")}
                 >
                   <Menu className="h-5 w-5" />
                 </button>
@@ -1290,7 +1291,7 @@ export const Dashboard: React.FC = () => {
                 <button
                   onClick={() => setIsMobileSidebarOpen(true)}
                   className="md:hidden p-1.5 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer shrink-0"
-                  title="Open navigation menu"
+                  title={tr("فتح القائمة", "Open navigation menu")}
                 >
                   <Menu className="h-5 w-5" />
                 </button>
@@ -1455,7 +1456,7 @@ export const Dashboard: React.FC = () => {
                           <button
                             onClick={() => setIsNotificationsOpen(false)}
                             className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors p-0.5 rounded-md hover:bg-zinc-100 dark:hover:bg-white/5 cursor-pointer"
-                            title="Close"
+                            title={tr("إغلاق", "Close")}
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -1797,7 +1798,7 @@ export const Dashboard: React.FC = () => {
                               </h3>
                               {(selectedTeamMember.userId?._id || selectedTeamMember.userId) === user?.id && (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                                  (You)
+                                  {tr("(أنت)", "(You)")}
                                 </span>
                               )}
                             </div>

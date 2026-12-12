@@ -417,7 +417,7 @@ export const NesrAssistant: React.FC<Props> = ({ workspaceId }) => {
                 <div className="flex items-center gap-2">
                   <h3 className="text-[16px] font-bold tracking-tight">{tr("نسر", "Nesr")}</h3>
                   <span className="rounded-md border border-[#c6ff00]/25 bg-[#c6ff00]/10 px-1.5 py-px text-[10px] font-bold tracking-wider text-[#c6ff00]">
-                    AI
+                    {tr("ذكاء اصطناعي", "AI")}
                   </span>
                 </div>
                 <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-zinc-400">

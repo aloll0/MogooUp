@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { RichTextEditor } from "./editor/RichTextEditor";
 import type { MentionCandidate } from "./editor/RichTextEditor";
 import { sanitizeHtml, isRichTextEmpty, extractMentionIds } from "../utils/richText";
+import { columnLabel } from "../utils/taskLabels";
 import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
 import type { SpaceAccess } from "../utils/spaceAccess";
 
@@ -196,7 +197,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                           : "bg-black/40 border-[#261540] text-zinc-400 hover:border-[#b57ede]/40 hover:text-zinc-200"
                       }`}
                     >
-                      {list.name}
+                      {columnLabel(list.name, isAr ? "ar" : "en")}
                     </button>
                   );
                 })}

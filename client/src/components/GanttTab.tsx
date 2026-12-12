@@ -48,6 +48,7 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
   onTaskClick,
 }) => {
   const { i18n } = useTranslation();
+  const trG = (ar: string, en: string) => (i18n.language === "ar" ? ar : en);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
@@ -164,14 +165,14 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
           <button
             onClick={() => handleScrollTimeline(isRTL ? "right" : "left")}
             className="p-2 border border-zinc-250 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="Scroll Left"
+            title={trG("تمرير لليسار", "Scroll Left")}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             onClick={() => handleScrollTimeline(isRTL ? "left" : "right")}
             className="p-2 border border-zinc-250 dark:border-zinc-800 rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-            title="Scroll Right"
+            title={trG("تمرير لليمين", "Scroll Right")}
           >
             <ChevronRight className="h-4 w-4" />
           </button>
