@@ -27,7 +27,9 @@ interface GoalsTabProps {
 }
 
 export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _members, currentUserRole }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isAr = i18n.language === "ar";
+  const tr = (ar: string, en: string) => (isAr ? ar : en);
   const queryClient = useQueryClient();
 
   const [activeFilter, setActiveFilter] = useState<"active" | "completed" | "cancelled">("active");
@@ -103,7 +105,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
     const targetVal = Number(krTarget);
     
     if (isNaN(startVal) || isNaN(targetVal)) {
-      useToastStore.getState().addToast("Values must be numbers", "warning");
+      useToastStore.getState().addToast(tr("القيم لازم تكون أرقام", "Values must be numbers"), "warning");
       return;
     }
 
@@ -207,7 +209,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
             <span>{t("goalsTab.goalsTitle")}</span>
           </h2>
           <p className="text-xs text-zinc-555 dark:text-zinc-400 mt-1">
-            Align team deliverables and monitor стратегические targets in real time.
+            {tr("نسّق مخرجات الفريق وتابع الأهداف الاستراتيجية أول بأول.", "Align team deliverables and monitor strategic targets in real time.")}
           </p>
         </div>
 
@@ -284,18 +286,18 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
                     </div>
 
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 max-w-2xl">
-                      {goal.description || "No description provided."}
+                      {goal.description || tr("ما فيه وصف.", "No description provided.")}
                     </p>
 
                     <div className="flex items-center gap-4 text-[10px] text-zinc-400 font-semibold pt-1">
                       {goal.endDate && (
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
-                          <span>{new Date(goal.endDate).toLocaleDateString()}</span>
+                          <span>{new Date(goal.endDate).toLocaleDateString(isAr ? "ar-EG" : "en-US")}</span>
                         </span>
                       )}
                       <span>
-                        {goal.keyResults?.length || 0} Key Results
+                        {goal.keyResults?.length || 0} {tr("نتائج رئيسية", "Key Results")}
                       </span>
                     </div>
                   </div>
@@ -339,7 +341,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
                           className="flex items-center gap-1 bg-white dark:bg-zinc-850 text-[10px] font-bold px-3 py-1.5 rounded-lg border dark:border-zinc-800 shadow-xs cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800"
                         >
                           <Check className={`h-3.5 w-3.5 ${goal.status === "completed" ? "text-green-500" : "text-zinc-400"}`} />
-                          <span>{goal.status === "completed" ? "Mark as Active" : "Mark as Completed"}</span>
+                          <span>{goal.status === "completed" ? tr("رجّعه نشط", "Mark as Active") : tr("علّمه مكتمل", "Mark as Completed")}</span>
                         </button>
                       </div>
 
@@ -389,7 +391,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
                               {/* Target Details / Inputs */}
                               <div className="flex items-center justify-between pt-1">
                                 <div className="text-[10px] font-semibold text-zinc-400">
-                                  Target: <span className="text-zinc-650 dark:text-zinc-250 font-bold">{kr.startValue}</span> to{" "}
+                                  {tr("المستهدف:", "Target:")} <span className="text-zinc-650 dark:text-zinc-250 font-bold">{kr.startValue}</span> {tr("إلى", "to")}{" "}
                                   <span className="text-zinc-650 dark:text-zinc-250 font-bold">
                                     {kr.targetValue} {kr.unit}
                                   </span>
@@ -513,7 +515,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
                         <div className="flex-1 truncate">
                           <span className="font-bold text-zinc-800 dark:text-zinc-200">{kr.title}</span>
                           <span className="text-zinc-400 font-semibold ms-2">
-                            ({kr.startValue} to {kr.targetValue} {kr.unit})
+                            ({kr.startValue} {tr("إلى", "to")} {kr.targetValue} {kr.unit})
                           </span>
                         </div>
                         <button
@@ -575,7 +577,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({ workspaceId, members: _membe
                           type="text"
                           value={krUnit}
                           onChange={(e) => setKrUnit(e.target.value)}
-                          placeholder="e.g. clients, calls"
+                          placeholder={tr("مثلاً: عملاء، مكالمات", "e.g. clients, calls")}
                           className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1.5 px-3 text-xs focus:outline-hidden text-zinc-900 dark:text-zinc-100"
                         />
                       </div>

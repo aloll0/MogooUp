@@ -9,7 +9,8 @@ interface ScratchpadDrawerProps {
 }
 
 export const ScratchpadDrawer: React.FC<ScratchpadDrawerProps> = ({ isOpen, onClose }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isAr = i18n.language === "ar";
   const { content, setContent, fetchScratchpad, isLoading, isSaving } = useScratchpadStore();
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export const ScratchpadDrawer: React.FC<ScratchpadDrawerProps> = ({ isOpen, onCl
           {isLoading ? (
             <div className="flex-1 flex flex-col items-center justify-center text-zinc-400">
               <Loader2 className="h-8 w-8 animate-spin text-purple-500 mb-2" />
-              <span className="text-xs font-semibold">Loading notes...</span>
+              <span className="text-xs font-semibold">{isAr ? "جاري تحميل الملاحظات..." : "Loading notes..."}</span>
             </div>
           ) : (
             <textarea
@@ -77,7 +78,7 @@ export const ScratchpadDrawer: React.FC<ScratchpadDrawerProps> = ({ isOpen, onCl
 
         {/* Footer */}
         <div className="p-4 border-t border-zinc-150 dark:border-zinc-800 text-center bg-zinc-55/30 dark:bg-zinc-950/20 text-[10px] text-zinc-450 dark:text-zinc-500 font-medium">
-          Workspace Scratchpad notes are stored privately per account.
+          {isAr ? "ملاحظاتك هنا خاصة فيك، محد يشوفها غيرك." : "Workspace Scratchpad notes are stored privately per account."}
         </div>
       </div>
     </div>

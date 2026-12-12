@@ -32,6 +32,18 @@ export const statusMeta = (status: string | undefined | null, lang: Lang) => {
   };
 };
 
+/**
+ * A column's name as shown on screen. New spaces get English default columns
+ * ("To Do", "In Progress", "Review", "Done"); in Arabic those show in Arabic.
+ * Display only: the stored name is untouched (task status is derived from it).
+ */
+const DEFAULT_COLUMNS = new Set(["to-do", "todo", "in-progress", "review", "done"]);
+export const columnLabel = (name: string | undefined | null, lang: Lang) => {
+  const key = normalizeStatus(name);
+  if (lang === "ar" && DEFAULT_COLUMNS.has(key)) return STATUS_LABELS[key].ar;
+  return name || "";
+};
+
 export const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 

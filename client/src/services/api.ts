@@ -1,5 +1,6 @@
 import axios, { AxiosError } from "axios";
 import type { InternalAxiosRequestConfig } from "axios";
+import { localizeApiError } from "../utils/apiErrors";
 
 // Storage Keys
 const ACCESS_TOKEN_KEY = "mogoo_access_token";
@@ -143,6 +144,8 @@ api.interceptors.response.use(
       }
     }
 
+    // Arabic UI: show the server's English error messages in Arabic
+    localizeApiError(error);
     return Promise.reject(error);
   }
 );

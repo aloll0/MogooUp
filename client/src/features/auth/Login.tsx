@@ -59,7 +59,7 @@ export const Login: React.FC = () => {
       navigate(nextPath || "/", { replace: true });
     } catch (err: any) {
       const errorMessage =
-        err?.response?.data?.error?.message || "Invalid credentials. Please try again.";
+        err?.response?.data?.error?.message || (i18n.language === "ar" ? "بيانات الدخول غلط، جرّب مرة ثانية." : "Invalid credentials. Please try again.");
       setApiError(errorMessage);
     }
   };

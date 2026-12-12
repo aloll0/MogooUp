@@ -7,6 +7,7 @@ import { Plus, Trash2, Paperclip, CheckSquare, Loader2 } from "lucide-react";
 import { useToastStore } from "../stores/useToastStore";
 import { useConfirmStore } from "../stores/useConfirmStore";
 import { richTextToPlain } from "../utils/richText";
+import { columnLabel } from "../utils/taskLabels";
 import { AvatarStack } from "./UserAvatar";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
@@ -128,12 +129,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                   setIsEditingName(true);
                 }
               }}
-              title={canEditColumn ? "Click to edit column name" : undefined}
+              title={canEditColumn ? (isAr ? "اضغط عشان تعدّل اسم العمود" : "Click to edit column name") : undefined}
               className={`font-black text-sm truncate px-1.5 py-0.5 rounded select-none max-w-[150px] block text-zinc-800 dark:text-zinc-100 ${
                 canEditColumn ? "hover:bg-zinc-200/60 dark:hover:bg-zinc-800/50 cursor-pointer" : ""
               }`}
             >
-              {list.name}
+              {columnLabel(list.name, isAr ? "ar" : "en")}
             </span>
           )}
           <span className="text-xs bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 rounded-full text-zinc-700 dark:text-zinc-400 font-bold shrink-0 select-none">

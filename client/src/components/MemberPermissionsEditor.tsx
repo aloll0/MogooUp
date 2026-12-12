@@ -441,7 +441,7 @@ export const MemberPermissionsEditor: React.FC<MemberPermissionsEditorProps> = (
           </div>
           {isOwner && (
             <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-500 border border-amber-500/30">
-              {t("roles.owner")} (Full Owner)
+              {t("roles.owner")} {isAr ? "(كل الصلاحيات)" : "(Full Owner)"}
             </span>
           )}
         </div>
