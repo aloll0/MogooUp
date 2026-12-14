@@ -14,6 +14,8 @@ export interface IUser extends Document {
   isVerified: boolean;
   isApproved: boolean;
   isSystemAdmin: boolean;
+  /** Allowed to connect Claude (read-only reports over MCP). Set by a system admin. */
+  claudeAccess: boolean;
   verificationToken?: string;
   resetPasswordToken?: string;
   resetPasswordExpires?: Date;
@@ -73,6 +75,10 @@ const userSchema = new Schema<IUser>(
       default: false,
     },
     isSystemAdmin: {
+      type: Boolean,
+      default: false,
+    },
+    claudeAccess: {
       type: Boolean,
       default: false,
     },

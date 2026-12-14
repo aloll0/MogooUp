@@ -22,6 +22,14 @@ export const config = {
     apiKey: process.env.GEMINI_API_KEY || "",
     model: process.env.GEMINI_MODEL || "",
   },
+  mcp: {
+    // Public address of this API (where Claude reaches /mcp). Render sets RENDER_EXTERNAL_URL itself.
+    publicUrl: (process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || "5000"}`).replace(/\/+$/, ""),
+    // Where the web app lives: the sign-in + "allow Claude" page opens there.
+    clientUrl: (process.env.CLIENT_URL || "https://mogoo-up.vercel.app").replace(/\/+$/, ""),
+    // Optional: a MongoDB user that can only read. Claude's tools use it when set.
+    readonlyMongoUri: process.env.MONGODB_READONLY_URI || "",
+  },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
     apiKey: process.env.CLOUDINARY_API_KEY || "",

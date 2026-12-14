@@ -3,6 +3,7 @@ import app from "./app";
 import { config } from "./config";
 import { logger } from "./utils/logger";
 import { initSocket } from "./utils/socket";
+import { initReadonlyConnection } from "./modules/mcp/mcp.data";
 
 // Catch uncaught exception errors immediately
 process.on("uncaughtException", (err) => {
@@ -21,6 +22,8 @@ const startServer = async () => {
     // Connect database
     await mongoose.connect(config.mongodbUri);
     logger.info("MongoDB database connected successfully!");
+    // Read-only connection for Claude reports (optional; does not hold up startup)
+    void initReadonlyConnection();
 
     const server = app.listen(config.port, () => {
       logger.info(`Taskflow Backend server running in [${config.env}] mode on port ${config.port}`);

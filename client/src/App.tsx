@@ -8,6 +8,7 @@ import { Register } from "./features/auth/Register";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { Dashboard } from "./pages/Dashboard";
 import { TaskLinkPage } from "./pages/TaskLinkPage";
+import { ConnectClaude } from "./features/auth/ConnectClaude";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
@@ -74,6 +75,8 @@ function App() {
                 <Route path="/admin" element={<Dashboard />} />
                 {/* Shareable task link: opens the task or lets the person request access */}
                 <Route path="/t/:taskId" element={<TaskLinkPage />} />
+                {/* Claude connector sign-in: "allow Claude to read?" */}
+                <Route path="/connect/claude" element={<ConnectClaude />} />
               </Route>
 
               {/* Fallback Catch-all Route */}

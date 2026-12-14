@@ -71,6 +71,18 @@ export const Login: React.FC = () => {
           subtitle={tr("سجّل دخولك وكمّل شغلك مع فريقك", "Sign in to pick up where your team left off")}
         />
 
+        {nextPath?.startsWith("/connect/claude") && (
+          <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#b57ede]/25 bg-[#b57ede]/[0.08] px-3.5 py-3 text-xs leading-relaxed text-zinc-200">
+            <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#d8b4fe]" />
+            <span>
+              {tr(
+                "سجّل دخولك عشان تربط Claude بحسابك. الربط للقراءة بس.",
+                "Sign in to connect Claude to your account. The connection is read-only."
+              )}
+            </span>
+          </div>
+        )}
+
         {nextPath?.startsWith("/t/") && (
           <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-[#b57ede]/25 bg-[#b57ede]/[0.08] px-3.5 py-3 text-xs leading-relaxed text-zinc-200">
             <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#d8b4fe]" />
