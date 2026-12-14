@@ -77,6 +77,7 @@ import {
   Send,
   ShieldAlert,
   Check,
+  Bot,
 } from "lucide-react";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
@@ -931,6 +932,7 @@ export const Dashboard: React.FC = () => {
                   { id: "admin-employee-reports", icon: Users, label: t('sidebar.employeeReports', { defaultValue: "تقارير الموظفين" }) },
                   { id: "admin-deleted", icon: Trash2, label: t('sidebar.deletedItems', { defaultValue: "سلة المحذوفات" }) },
                   { id: "admin-audit", icon: Activity, label: t('sidebar.auditLogs', { defaultValue: "سجل العمليات" }) },
+                  { id: "admin-claude", icon: Bot, label: tr("ربط Claude", "Claude connection") },
                 ].map((tab) => {
                   const Icon = tab.icon;
                   const sub = tab.id.startsWith("admin-") ? tab.id.substring(6) : null;
@@ -1171,6 +1173,7 @@ export const Dashboard: React.FC = () => {
                    adminSubTab === "employee-reports" ? t('adminHeader.titleEmployeeReports', { defaultValue: "Employee Activity Reports" }) :
                    adminSubTab === "deleted" ? t('adminHeader.titleDeleted', { defaultValue: "Soft-Deleted Task Recovery" }) :
                    adminSubTab === "members" ? t('adminHeader.titleMembers', { defaultValue: "Members" }) :
+                   adminSubTab === "claude" ? tr("ربط Claude", "Claude connection") :
                    t('adminHeader.titleAudit', { defaultValue: "Immutable System Audit Logs" })}
                 </h1>
                 <span className="hidden lg:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 bg-brand-darkgreen border border-[#064237] rounded-md text-[#c6ff00] select-none shrink-0">

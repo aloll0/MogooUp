@@ -2,7 +2,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { LayoutDashboard, Building2, UserCheck, BarChart3, Trash2, History, Users } from "lucide-react";
+import { LayoutDashboard, Building2, UserCheck, BarChart3, Trash2, History, Users, Bot } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { taskflowService } from "../services/taskflowService";
 import { OverviewTab } from "./admin/OverviewTab";
@@ -12,8 +12,9 @@ import { EmployeeReportsTab } from "./admin/EmployeeReportsTab";
 import { DeletedTasksTab } from "./admin/DeletedTasksTab";
 import { AuditLogTab } from "./admin/AuditLogTab";
 import { MembersTab } from "./admin/MembersTab";
+import { ClaudeTab } from "./admin/ClaudeTab";
 
-export type AdminSubTab = "dashboard" | "companies" | "members" | "users" | "deleted" | "audit" | "employee-reports";
+export type AdminSubTab = "dashboard" | "companies" | "members" | "users" | "deleted" | "audit" | "employee-reports" | "claude";
 
 interface AdminPanelProps {
   activeSubTab?: AdminSubTab;
@@ -85,6 +86,14 @@ const ADMIN_TABS: TabDef[] = [
     en: "Activity Log",
     descAr: "كل تغيير حدث على المهام: من قام به، ومتى، وما الذي تغيّر بالضبط.",
     descEn: "Every change made to tasks: who did it, when, and exactly what changed.",
+  },
+  {
+    id: "claude",
+    icon: Bot,
+    ar: "ربط Claude",
+    en: "Claude connection",
+    descAr: "اربط Claude بالمنصة ليكتب تقارير عن الشغل. قراءة فقط، ولمن تسمح له أنت فقط.",
+    descEn: "Connect Claude to the platform so it can write work reports. Read only, and only for the people you allow.",
   },
 ];
 
@@ -171,6 +180,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ activeSubTab }) => {
       {activeTab === "employee-reports" && <EmployeeReportsTab isAr={isAr} />}
       {activeTab === "deleted" && <DeletedTasksTab isAr={isAr} />}
       {activeTab === "audit" && <AuditLogTab isAr={isAr} />}
+      {activeTab === "claude" && <ClaudeTab isAr={isAr} />}
     </div>
   );
 };
