@@ -225,6 +225,67 @@ export const toSafeHtml = (value?: string | null): string => {
   return sanitizeHtml(isHtmlContent(value) ? value : legacyTextToHtml(value));
 };
 
+// http(s) links, www. links, and bare domains such as drive.google.com/file
+const LINK_IN_TEXT = /(?:https?:\/\/|www\.)[^\s<>"'،؛]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|co|app|dev|me|sa|eg|ae|info|store|shop|site|online)(?![\w.-]*@)(?:\/[^\s<>"'،؛]*|(?![\w-]))/gi;
+
+const trimLink = (raw: string) => {
+  const link = raw.replace(/[.,;:!?؟]+$/, "");
+  return link.includes("(") ? link : link.replace(/[)\]}]+$/, "");
+};
+
+const toHref = (link: string) => (/^https?:\/\//i.test(link) ? link : `https://${link}`);
+
+/**
+ * For reading views: turns links typed as plain text into real ones and puts a copy
+ * button (`data-copy-link`) after each link. Takes HTML that is already sanitized.
+ */
+export const withReadableLinks = (safeHtml: string, copyLabel: string): string => {
+  if (!safeHtml || typeof DOMParser === "undefined") return safeHtml;
+  const doc = new DOMParser().parseFromString(`<body>${safeHtml}</body>`, "text/html");
+
+  const textNodes: Text[] = [];
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (!node.parentElement?.closest("a, .mention")) textNodes.push(node);
+  }
+  textNodes.forEach((node) => {
+    const text = node.data;
+    const frag = doc.createDocumentFragment();
+    let last = 0;
+    for (const match of text.matchAll(LINK_IN_TEXT)) {
+      const link = trimLink(match[0]);
+      const a = doc.createElement("a");
+      a.href = toHref(link);
+      a.textContent = link;
+      frag.append(text.slice(last, match.index), a);
+      last = match.index + link.length;
+    }
+    if (last === 0) return;
+    frag.append(text.slice(last));
+    node.replaceWith(frag);
+  });
+
+  doc.body.querySelectorAll("a").forEach((a) => {
+    // A link saved without https:// loses its href in the sanitizer: recover it from its text
+    if (!a.hasAttribute("href")) {
+      const text = (a.textContent || "").trim();
+      if (text.match(LINK_IN_TEXT)?.[0] !== text) return;
+      a.href = toHref(text);
+    }
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    const copy = doc.createElement("button");
+    copy.type = "button";
+    copy.className = "copy-link";
+    copy.setAttribute("data-copy-link", a.getAttribute("href") || "");
+    copy.title = copyLabel;
+    copy.setAttribute("aria-label", copyLabel);
+    a.after(copy);
+  });
+  return doc.body.innerHTML;
+};
+
 /** Plain-text preview for cards, lists and search (images become a placeholder). */
 export const richTextToPlain = (value?: string | null, imagePlaceholder = ""): string => {
   if (!value) return "";

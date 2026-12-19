@@ -53,6 +53,7 @@ import { sanitizeHtml, isRichTextEmpty, extractMentionIds, readImageAsDataUrl } 
 import { statusMeta, priorityMeta, PRIORITIES, formatRelativeTime, formatDateTime, columnLabel } from "../utils/taskLabels";
 import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
 import type { SpaceAccess } from "../utils/spaceAccess";
+import { TASK_DATE_MAX, TASK_DATE_MIN, toPlausibleDate } from "../utils/taskDates";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
 const EMPTY_ARRAY: any[] = [];
@@ -63,7 +64,7 @@ const toLocalInput = (iso?: string | null): string => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${String(d.getFullYear()).padStart(4, "0")}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 /** Assignee IDs from a task, whether they came populated ({ _id }) or as bare IDs. Never null. */
@@ -558,6 +559,12 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   const commitDate = (field: "startDate" | "dueDate", val: string) => {
     if (val === toLocalInput(task[field])) return;
+    if (val && !toPlausibleDate(val)) {
+      useToastStore.getState().addToast(tr("السنة غير صحيحة، راجع التاريخ.", "That year isn't right. Check the date."), "warning");
+      if (field === "startDate") setStartDate(toLocalInput(task.startDate));
+      else setDueDate(toLocalInput(task.dueDate));
+      return;
+    }
     const start = field === "startDate" ? val : startDate;
     const end = field === "dueDate" ? val : dueDate;
     if (start && end && new Date(end).getTime() < new Date(start).getTime()) {
@@ -1281,6 +1288,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   <input
                     type="datetime-local"
                     value={startDate}
+                    min={TASK_DATE_MIN}
+                    max={TASK_DATE_MAX}
                     onChange={(e) => setStartDate(e.target.value)}
                     onBlur={(e) => commitDate("startDate", e.target.value)}
                     className={`${inputBase} sm:max-w-64 dark:[color-scheme:dark]`}
@@ -1293,7 +1302,8 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
                   <input
                     type="datetime-local"
                     value={dueDate}
-                    min={startDate || undefined}
+                    min={startDate || TASK_DATE_MIN}
+                    max={TASK_DATE_MAX}
                     onChange={(e) => setDueDate(e.target.value)}
                     onBlur={(e) => commitDate("dueDate", e.target.value)}
                     className={`${inputBase} sm:max-w-64 dark:[color-scheme:dark] ${isOverdue ? "text-red-600 dark:text-red-400 font-semibold" : ""}`}

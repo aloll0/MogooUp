@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import type { Task } from "../services/taskflowService";
 
+import { toPlausibleDate } from "../utils/taskDates";
+
+// One column is drawn per day, so the range must stay bounded whatever dates the tasks hold
+const MAX_DAYS_FROM_TODAY = 365;
+
 interface GanttTabProps {
   workspaceName?: string;
   tasks: Task[];
@@ -61,8 +66,8 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
   const timelineBounds = useMemo(() => {
     const dates = tasks
       .flatMap((t) => [
-        t.startDate ? new Date(t.startDate) : null,
-        t.dueDate ? new Date(t.dueDate) : null,
+        toPlausibleDate(t.startDate),
+        toPlausibleDate(t.dueDate),
       ])
       .filter((d): d is Date => d !== null);
 
@@ -82,6 +87,13 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
       if (maxDate > end) end = maxDate;
     }
 
+    const earliest = new Date();
+    earliest.setDate(earliest.getDate() - MAX_DAYS_FROM_TODAY);
+    const latest = new Date();
+    latest.setDate(latest.getDate() + MAX_DAYS_FROM_TODAY);
+    if (start < earliest) start = earliest;
+    if (end > latest) end = latest;
+
     start.setHours(0, 0, 0, 0);
     end.setHours(23, 59, 59, 999);
 
@@ -99,6 +111,31 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
     return list;
   }, [timelineBounds]);
 
+  // Memoized: the dashboard re-renders often (notifications poll) and these can be hundreds of cells
+  const { dayHeaderCells, dayGridCells } = useMemo(() => {
+    const todayKey = new Date().toDateString();
+    const monthFormat = new Intl.DateTimeFormat(i18n.language, { month: "short" });
+    return {
+      dayHeaderCells: daysList.map((day) => (
+        <div
+          key={day.getTime()}
+          className={`h-full flex flex-col items-center justify-center font-bold text-[10px] font-mono shrink-0 ${day.toDateString() === todayKey ? "bg-purple-600/10 text-purple-600 dark:text-purple-400 border-x border-purple-500/20" : "text-zinc-500"}`}
+          style={{ width: cellWidth }}
+        >
+          <span className="text-[8px] opacity-75">{monthFormat.format(day)}</span>
+          <span className="text-xs font-black mt-0.5">{day.getDate()}</span>
+        </div>
+      )),
+      dayGridCells: daysList.map((day) => (
+        <div
+          key={day.getTime()}
+          className={`h-full shrink-0 ${day.toDateString() === todayKey ? "bg-purple-500/5" : ""}`}
+          style={{ width: cellWidth }}
+        />
+      )),
+    };
+  }, [daysList, i18n.language]);
+
   // 3. Filter Tasks
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -115,7 +152,7 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
     const unscheduled: Task[] = [];
 
     filteredTasks.forEach((t) => {
-      if (t.startDate || t.dueDate) {
+      if (toPlausibleDate(t.startDate) || toPlausibleDate(t.dueDate)) {
         scheduled.push(t);
       } else {
         unscheduled.push(t);
@@ -138,9 +175,11 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
 
   // Helper to format date range
   const formatDateRange = (task: Task) => {
-    if (!task.startDate && !task.dueDate) return isRTL ? "غير مجدول" : "Unscheduled";
-    const startStr = task.startDate ? new Date(task.startDate).toLocaleDateString(i18n.language, { month: "short", day: "numeric" }) : "?";
-    const dueStr = task.dueDate ? new Date(task.dueDate).toLocaleDateString(i18n.language, { month: "short", day: "numeric" }) : "?";
+    const start = toPlausibleDate(task.startDate);
+    const due = toPlausibleDate(task.dueDate);
+    if (!start && !due) return isRTL ? "غير مجدول" : "Unscheduled";
+    const startStr = start ? start.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }) : "?";
+    const dueStr = due ? due.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }) : "?";
     return `${startStr} - ${dueStr}`;
   };
 
@@ -279,23 +318,7 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
               
               {/* Day dates */}
               <div className="h-full flex divide-x divide-zinc-200/50 dark:divide-zinc-800/50">
-                {daysList.map((day, idx) => {
-                  const today = new Date();
-                  const isToday = day.getDate() === today.getDate() && day.getMonth() === today.getMonth() && day.getFullYear() === today.getFullYear();
-                  
-                  return (
-                    <div
-                      key={idx}
-                      className={`h-full flex flex-col items-center justify-center font-bold text-[10px] font-mono shrink-0 ${
-                        isToday ? "bg-purple-600/10 text-purple-600 dark:text-purple-400 border-x border-purple-500/20" : "text-zinc-500"
-                      }`}
-                      style={{ width: cellWidth }}
-                    >
-                      <span className="text-[8px] opacity-75">{day.toLocaleDateString(i18n.language, { month: "short" })}</span>
-                      <span className="text-xs font-black mt-0.5">{day.getDate()}</span>
-                    </div>
-                  );
-                })}
+                {dayHeaderCells}
               </div>
             </div>
 
@@ -303,25 +326,21 @@ export const GanttTab: React.FC<Omit<GanttTabProps, "members">> = ({
             <div className="flex-1 overflow-y-auto scrollbar-none relative" style={{ width: daysList.length * cellWidth }}>
               {/* Vertical grids for days */}
               <div className="absolute inset-0 flex pointer-events-none divide-x divide-zinc-150/40 dark:divide-zinc-850/30">
-                {daysList.map((day, idx) => {
-                  const today = new Date();
-                  const isToday = day.getDate() === today.getDate() && day.getMonth() === today.getMonth() && day.getFullYear() === today.getFullYear();
-                  return (
-                    <div
-                      key={idx}
-                      className={`h-full shrink-0 ${isToday ? "bg-purple-500/5" : ""}`}
-                      style={{ width: cellWidth }}
-                    />
-                  );
-                })}
+                {dayGridCells}
               </div>
 
               {/* Task timelines rows wrapper */}
               <div className="relative divide-y divide-zinc-150/50 dark:divide-zinc-800/40">
                 {scheduledTasks.map((task) => {
                   // Calculate absolute position on the grid
-                  const taskStart = task.startDate ? new Date(task.startDate) : new Date(task.dueDate || new Date());
-                  const taskDue = task.dueDate ? new Date(task.dueDate) : new Date(task.startDate || new Date());
+                  const start = toPlausibleDate(task.startDate);
+                  const due = toPlausibleDate(task.dueDate);
+                  const taskStart = start || due;
+                  const taskDue = due || start;
+                  // Entirely outside the drawn range: keep the row aligned with the list, without a bar
+                  if (!taskStart || !taskDue || taskDue < timelineBounds.start || taskStart > timelineBounds.end) {
+                    return <div key={task._id} className="h-12" />;
+                  }
 
                   // Clamp dates to timeline bounds
                   const clampedStart = new Date(Math.max(taskStart.getTime(), timelineBounds.start.getTime()));
