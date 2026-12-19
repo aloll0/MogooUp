@@ -2,6 +2,15 @@ import { z } from "zod";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
+// A half-typed year (0002, 20266) is a valid ISO date but breaks every date-based view
+const taskDate = z
+  .string()
+  .datetime()
+  .refine((value) => {
+    const year = new Date(value).getUTCFullYear();
+    return year >= 1999 && year <= 2101;
+  }, "Task date has an invalid year");
+
 export const createTaskSchema = z.object({
   body: z.object({
     listId: z
@@ -22,8 +31,8 @@ export const createTaskSchema = z.object({
       .max(100)
       .optional()
       .default([]),
-    startDate: z.string().datetime().nullable().optional(),
-    dueDate: z.string().datetime().nullable().optional(),
+    startDate: taskDate.nullable().optional(),
+    dueDate: taskDate.nullable().optional(),
     clientProjectId: z
       .string()
       .regex(objectIdRegex, "Invalid Company/Client ID")
@@ -88,8 +97,8 @@ export const updateTaskSchema = z.object({
     priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
     assignees: z.array(z.string().regex(objectIdRegex, "Invalid User ID in assignees")).optional(),
     position: z.number().optional(),
-    startDate: z.string().datetime().nullable().optional(),
-    dueDate: z.string().datetime().nullable().optional(),
+    startDate: taskDate.nullable().optional(),
+    dueDate: taskDate.nullable().optional(),
     clientProjectId: z.string().regex(objectIdRegex, "Invalid Company/Client ID").nullable().optional(),
     projectName: z.string().min(2).optional(),
     notes: z.string().optional(),

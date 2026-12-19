@@ -6,6 +6,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { RichTextEditor } from "./editor/RichTextEditor";
 import type { MentionCandidate } from "./editor/RichTextEditor";
 import { sanitizeHtml, isRichTextEmpty, extractMentionIds } from "../utils/richText";
+import { TASK_DATE_MAX, TASK_DATE_MIN, toPlausibleDate } from "../utils/taskDates";
 import { columnLabel } from "../utils/taskLabels";
 import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
 import type { SpaceAccess } from "../utils/spaceAccess";
@@ -76,7 +77,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     .filter((m: any) => m?.userId?._id)
     .map((m: any) => ({ _id: m.userId._id, fullName: m.userId.fullName, email: m.userId.email, avatarUrl: m.userId.avatarUrl, jobTitle: m.userId.jobTitle }));
 
-  const datesInvalid = !!startDateStr && !!dueDateStr && new Date(dueDateStr).getTime() < new Date(startDateStr).getTime();
+  const yearInvalid = [startDateStr, dueDateStr].some((v) => !!v && !toPlausibleDate(v));
+  const datesInvalid = yearInvalid || !!startDateStr && !!dueDateStr && new Date(dueDateStr).getTime() < new Date(startDateStr).getTime();
 
   // Mentioning/assigning someone who can't see this space: ask first, then remember the approval
   const approveOutsider = async (m: MentionCandidate): Promise<boolean> => {
@@ -314,6 +316,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 <input
                   type="datetime-local"
                   value={startDateStr}
+                  min={TASK_DATE_MIN}
+                  max={TASK_DATE_MAX}
                   onChange={(e) => setStartDateStr(e.target.value)}
                   className="w-full bg-black/60 border rounded-xl py-2.5 px-3 text-sm text-white outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 [color-scheme:dark] transition-all border-[#2d184a]"
                 />
@@ -323,14 +327,17 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 <input
                   type="datetime-local"
                   value={dueDateStr}
-                  min={startDateStr || undefined}
+                  min={startDateStr || TASK_DATE_MIN}
+                  max={TASK_DATE_MAX}
                   onChange={(e) => setDueDateStr(e.target.value)}
                   className={`w-full bg-black/60 border rounded-xl py-2.5 px-3 text-sm text-white outline-hidden focus:border-[#b57ede] focus:ring-2 focus:ring-[#b57ede]/30 [color-scheme:dark] transition-all ${datesInvalid ? "border-rose-500" : "border-[#2d184a]"}`}
                 />
               </div>
             </div>
             {datesInvalid && (
-              <p className="text-xs font-semibold text-rose-400">{isAr ? "النهاية لازم تكون بعد البداية." : "The due time must be after the start."}</p>
+              <p className="text-xs font-semibold text-rose-400">{yearInvalid
+                ? (isAr ? "السنة غير صحيحة، راجع التاريخ." : "That year isn't right. Check the date.")
+                : (isAr ? "النهاية لازم تكون بعد البداية." : "The due time must be after the start.")}</p>
             )}
           </div>
 
