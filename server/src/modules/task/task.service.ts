@@ -1,4 +1,5 @@
 import { taskRepository } from "./task.repository";
+import { describeExtraChanges, isSameDate, statusTransition } from "./task.changelog";
 import { listRepository } from "../list/list.repository";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { ITask, TaskModel } from "./task.model";
@@ -230,58 +231,7 @@ export class TaskService {
     // Status timing tracking
     const statusChanged = updateData.status && updateData.status !== oldStatus;
     if (statusChanged) {
-      const now = new Date();
-      const statusHistory = [...(task.statusHistory || [])];
-      
-      // Close active history entry
-      if (statusHistory.length > 0) {
-        const lastEntry = statusHistory[statusHistory.length - 1];
-        if (!lastEntry.leftAt) {
-          lastEntry.leftAt = now;
-          lastEntry.durationMs = now.getTime() - new Date(lastEntry.enteredAt).getTime();
-        }
-      }
-
-      // Add new entry
-      statusHistory.push({
-        status: updateData.status,
-        enteredAt: now,
-      });
-      updateData.statusHistory = statusHistory;
-
-      // Recalculate totals
-      let queueSum = 0;
-      let progressSum = 0;
-      let reviewSum = 0;
-
-      statusHistory.forEach((h) => {
-        const dur = h.durationMs || (h.leftAt ? (new Date(h.leftAt).getTime() - new Date(h.enteredAt).getTime()) : (now.getTime() - new Date(h.enteredAt).getTime()));
-        if (h.status === "to-do") {
-          queueSum += dur;
-        } else if (h.status === "in-progress") {
-          progressSum += dur;
-        } else if (h.status === "review" || h.status === "revision-requested") {
-          reviewSum += dur;
-        }
-      });
-
-      updateData.timeInQueueMs = queueSum;
-      updateData.timeInProgressMs = progressSum;
-      updateData.timeInReviewMs = reviewSum;
-
-      if (updateData.status === "in-progress" && !task.startDate) {
-        updateData.startDate = now;
-      }
-
-      if (updateData.status === "done") {
-        updateData.completedAt = now;
-        const firstEntry = statusHistory[0];
-        if (firstEntry) {
-          updateData.totalCycleTimeMs = now.getTime() - new Date(firstEntry.enteredAt).getTime();
-        }
-      } else if (oldStatus === "done") {
-        updateData.completedAt = null;
-      }
+      Object.assign(updateData, statusTransition(task, updateData.status, new Date()));
     }
 
     const changes: Record<string, { old: any; new: any }> = {};
@@ -297,6 +247,7 @@ export class TaskService {
         .trim()
         .slice(0, 300);
     trackFields.forEach((field) => {
+      if (field === "dueDate" && isSameDate(updateData.dueDate, task.dueDate)) return;
       if (updateData[field] !== undefined && String(updateData[field]) !== String((task as any)[field] || "")) {
         const isDescription = field === "description";
         changes[field] = {
@@ -318,6 +269,8 @@ export class TaskService {
         };
       }
     }
+
+    Object.assign(changes, await describeExtraChanges(task, updateData));
 
     const updatedTask = await taskRepository.updateTask(taskId, updateData);
     if (!updatedTask) {
@@ -671,6 +624,12 @@ export class TaskService {
       }
     }
 
+    const newStatus: string | undefined = updateData.$set.status;
+    const statusChanged = !!newStatus && newStatus !== task.status;
+    if (statusChanged) Object.assign(updateData.$set, statusTransition(task, newStatus, new Date()));
+    const oldAssignees = (task.assignees || []).map((a: any) => a?._id?.toString() || a?.toString() || "");
+    const extraChanges = await describeExtraChanges(task, { listId: updateData.$set.listId });
+
     const updatedTask = await taskRepository.updateTask(taskId, updateData);
     if (!updatedTask) {
       throw new NotFoundError("Task could not be updated");
@@ -699,7 +658,15 @@ export class TaskService {
       action: "updated",
       details: {
         title: updatedTask.title,
-        changes: { needsRevision: true, notes: revisionData.notes },
+        changes: {
+          needsRevision: true,
+          notes: revisionData.notes,
+          ...(statusChanged ? { status: { old: task.status, new: newStatus } } : {}),
+          ...(revisionData.assigneeId && oldAssignees.join() !== revisionData.assigneeId
+            ? { assignees: { old: oldAssignees, new: [revisionData.assigneeId] } }
+            : {}),
+          ...extraChanges,
+        },
       },
     });
 

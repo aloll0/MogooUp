@@ -4,6 +4,8 @@ import { workspaceRepository } from "../workspace/workspace.repository";
 import { IList } from "./list.model";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
 import { canManageWorkspace } from "../../utils/permissions";
+import { activityService } from "../activity/activity.service";
+import { describeErasedTasks } from "../task/task.changelog";
 import mongoose from "mongoose";
 
 export class ListService {
@@ -84,10 +86,20 @@ export class ListService {
 
     // Delete tasks inside this list
     const TaskModel = mongoose.model("Task");
+    const erasedTasks = await describeErasedTasks({ listId: list._id });
     await TaskModel.deleteMany({ listId: list._id });
 
     // Delete the list itself
     await listRepository.deleteList(listId);
+
+    await activityService.logActivity({
+      workspaceId: space.workspaceId,
+      userId,
+      entityType: "list",
+      entityId: listId,
+      action: "deleted",
+      details: { title: list.name, spaceId: space._id, spaceName: space.name, erasedTasks },
+    });
   }
 }
 

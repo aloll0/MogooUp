@@ -10,7 +10,7 @@ export class ActivityService {
     userId: string | mongoose.Types.ObjectId;
     entityType: "task" | "workspace" | "list" | "space" | "folder";
     entityId: string | mongoose.Types.ObjectId;
-    action: "created" | "updated" | "deleted" | "moved";
+    action: "created" | "updated" | "deleted" | "moved" | "restored";
     details?: Record<string, any>;
   }): Promise<IActivityLog> {
     const log = await ActivityLogModel.create({
@@ -60,6 +60,7 @@ export class ActivityService {
     return ActivityLogModel.find({
       workspaceId: new mongoose.Types.ObjectId(workspaceId),
     })
+      .select("-details.erasedTasks") // every member can open this list
       .populate("userId", "fullName avatarUrl")
       .sort({ createdAt: -1 })
       .limit(limit)

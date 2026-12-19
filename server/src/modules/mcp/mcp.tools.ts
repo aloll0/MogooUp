@@ -23,49 +23,24 @@ import {
   tasksFilter,
   workspaceById,
 } from "./mcp.data";
+import { DAY, Lean, clip, hours, ids, iso, parseDate } from "./mcp.format";
+import {
+  changeHistoryInput,
+  deletedTasksInput,
+  getChangeHistory,
+  getStatusTimeline,
+  listDeletedTasks,
+  statusTimelineInput,
+  taskHistory,
+  taskStatusSteps,
+} from "./mcp.history";
 
 /**
  * Read-only tools Claude can call. None of them change anything: they only run find /
  * countDocuments / aggregate (without $out or $merge) against platform data.
  */
 
-const DAY = 24 * 60 * 60 * 1000;
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
-
-type Lean = Record<string, any>;
-
-const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : undefined);
-const hours = (ms: unknown) => (typeof ms === "number" && ms > 0 ? Math.round((ms / 36e5) * 10) / 10 : undefined);
-/** Rich text from the editor (HTML, mentions, pasted images) as plain text. */
-const plainText = (s: unknown) =>
-  String(s ?? "")
-    .replace(/<img[^>]*>/gi, " [image] ")
-    .replace(/<br\s*\/?>(?!\n)/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "- ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi, "[file]")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, "\"")
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n");
-
-const clip = (s: unknown, max: number) => {
-  const text = plainText(s).trim();
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-};
-const parseDate = (value: string | undefined, label: string) => {
-  if (!value) return undefined;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) throw new ToolError(`"${label}" is not a valid date: ${value}`);
-  return d;
-};
-const ids = (values: unknown[]) =>
-  Array.from(new Set(values.filter(Boolean).map((v) => String(v)))).map((v) => new Types.ObjectId(v));
 
 /** Names for the ids that appear on a batch of tasks. */
 const loadNames = async (tasks: Lean[]) => {
@@ -282,22 +257,27 @@ const searchTasks = async (scope: UserScope, args: SearchArgs) => {
 const getTask = async (scope: UserScope, args: { taskId: string }) => {
   if (!/^[a-f\d]{24}$/i.test(args.taskId.trim())) throw new ToolError("taskId must be a task id from search_tasks.");
   const now = new Date();
-  const task = (await db.Task.findOne(tasksFilter(scope.workspaces, { _id: new Types.ObjectId(args.taskId.trim()) }))
-    .lean()
-    .exec()) as Lean | null;
+  const _id = new Types.ObjectId(args.taskId.trim());
+  // Whoever runs the company may also open its deleted tasks
+  const fullAccess = scope.workspaces.filter((w) => w.access === "full").map((w) => w.objectId);
+  const task = ((await db.Task.findOne(tasksFilter(scope.workspaces, { _id })).lean().exec()) ||
+    (await db.Task.findOne({ _id, deleted: true, workspaceId: { $in: fullAccess } }).lean().exec())) as Lean | null;
   if (!task) throw new ToolError("Task not found, or this account cannot see it.");
 
-  const [names, subtasks, comments, parent] = await Promise.all([
+  const [names, subtasks, comments, parent, steps, history] = await Promise.all([
     loadNames([task]),
     db.Task.find(tasksFilter(scope.workspaces, { parentTaskId: task._id })).select("title status dueDate assignees").lean().exec(),
     db.Comment.find({ taskId: task._id }).sort({ createdAt: -1 }).limit(20).select("userId content createdAt").lean().exec(),
     task.parentTaskId ? db.Task.findById(task.parentTaskId).select("title").lean().exec() : Promise.resolve(null),
+    taskStatusSteps(task, now),
+    taskHistory(_id),
   ]);
   const peopleIds = ids([
     ...comments.map((c) => c.userId),
     ...(task.revisionNotes || []).map((r: Lean) => r.requestedBy),
     ...(task.loggedTime || []).map((l: Lean) => l.userId),
     ...subtasks.flatMap((s) => s.assignees || []),
+    task.deletedBy,
   ]);
   const people = new Map(
     (await db.User.find({ _id: { $in: peopleIds } }).select("fullName").lean().exec()).map((u) => [String(u._id), u.fullName])
@@ -306,6 +286,7 @@ const getTask = async (scope: UserScope, args: { taskId: string }) => {
 
   return {
     ...taskRow(task, names, scope, now),
+    deleted: task.deleted ? { at: iso(task.deletedAt), by: people.get(String(task.deletedBy)) || "Not recorded" } : undefined,
     parentTask: parent ? { id: String(parent._id), title: parent.title } : undefined,
     description: clip(task.description, 3000) || undefined,
     notes: clip(task.notes, 1500) || undefined,
@@ -328,7 +309,8 @@ const getTask = async (scope: UserScope, args: { taskId: string }) => {
       review: hours(task.timeInReviewMs),
       totalCycle: hours(task.totalCycleTimeMs),
     },
-    statusHistory: (task.statusHistory || []).map((h: Lean) => ({ status: h.status, from: iso(h.enteredAt), to: iso(h.leftAt), hours: hours(h.durationMs) })),
+    statusHistory: steps,
+    changeHistory: history,
     revisionNotes: (task.revisionNotes || []).map((r: Lean) => ({ by: people.get(String(r.requestedBy)), at: iso(r.createdAt), notes: clip(r.notes, 800) })),
     attachments: (task.attachments || []).map((a: Lean) => a.name),
     subtasks: subtasks.map((s) => ({
@@ -519,6 +501,7 @@ const getEmployeeReport = async (scope: UserScope, args: { employee: string; wor
 const countOf = (value: unknown): number | undefined => {
   if (!value || typeof value !== "object") return undefined;
   const v = value as Lean;
+  if (Array.isArray(v.changes)) return v.changes.length;
   if (Array.isArray(v.tasks)) return v.tasks.length;
   if (Array.isArray(v.clients)) return v.clients.length;
   if (Array.isArray(v.companies)) return v.companies.length;
@@ -538,9 +521,10 @@ export const buildMcpServer = (userId: string, clientId: string): McpServer => {
     { name: "arab-pro", title: "Arab Pro (عرب برو)", version: "1.0.0" },
     {
       instructions:
-        "Read-only access to the Arab Pro (عرب برو) task platform: companies, spaces (departments), tasks, clients and employees. " +
+        "Read-only access to the Arab Pro (عرب برو) task platform: companies, spaces (departments), tasks, clients and employees, plus who changed or deleted what and when. " +
         "Nothing can be changed through these tools. Start with get_overview, then use search_tasks, get_task, list_clients, get_client, " +
-        "list_employees and get_employee_report to build reports. Dates are ISO 8601 in UTC. Answer in the language the user writes in.",
+        "list_employees and get_employee_report to build reports. Use get_change_history for who edited, moved, deleted or restored something, " +
+        "list_deleted_tasks for deleted tasks, and get_status_timeline for how tasks moved between statuses, who is late and where work is stuck. Dates are ISO 8601 in UTC. Answer in the language the user writes in.",
     }
   );
 
@@ -611,11 +595,47 @@ export const buildMcpServer = (userId: string, clientId: string): McpServer => {
     {
       title: "Task details",
       description:
-        "Everything about one task: description, checklist, subtasks, status history and time spent in each status, revision notes, reasons for delay/blocking, logged time and the latest comments.",
+        "Everything about one task: description, checklist, subtasks, who changed what and when, each status it went through (from, to, hours, who moved it), revision notes, reasons for delay/blocking, logged time and the latest comments.",
       inputSchema: { taskId: z.string().describe("Task id from search_tasks.") },
       annotations: { title: "Task details", ...READ_ONLY },
     },
     run("get_task", getTask)
+  );
+
+  registerTool(
+    "get_change_history",
+    {
+      title: "Change history",
+      description:
+        "The full log of who created, edited, moved, deleted or restored tasks (and deleted columns or spaces), with the time and the value before and after. Filter by employee, task, space, action, field or period. Newest first, with counts per employee.",
+      inputSchema: changeHistoryInput,
+      annotations: { title: "Change history", ...READ_ONLY },
+    },
+    run("get_change_history", getChangeHistory)
+  );
+
+  registerTool(
+    "list_deleted_tasks",
+    {
+      title: "Deleted tasks",
+      description:
+        "Deleted tasks with who deleted each one, when, how, and whether it can still be restored. Includes tasks erased together with their column or space. Company owners and admins only.",
+      inputSchema: deletedTasksInput,
+      annotations: { title: "Deleted tasks", ...READ_ONLY },
+    },
+    run("list_deleted_tasks", listDeletedTasks)
+  );
+
+  registerTool(
+    "get_status_timeline",
+    {
+      title: "Status timeline",
+      description:
+        "When each task moved between statuses (to-do, in-progress, review, done...), who moved it and how many hours it stayed in each. Also sums up who is late, in which status their late tasks are sitting, and the average stay per status, to find where work gets stuck.",
+      inputSchema: statusTimelineInput,
+      annotations: { title: "Status timeline", ...READ_ONLY },
+    },
+    run("get_status_timeline", getStatusTimeline)
   );
 
   registerTool(

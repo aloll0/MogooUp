@@ -313,7 +313,7 @@ export interface ActivityLog {
   };
   entityType: "task" | "workspace" | "list" | "space" | "folder";
   entityId: string;
-  action: "created" | "updated" | "deleted" | "moved";
+  action: "created" | "updated" | "deleted" | "moved" | "restored";
   details?: {
     title?: string;
     changes?: Record<string, { old: any; new: any }>;
