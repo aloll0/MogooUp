@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
-import { Bot, Check, CircleSlash, Eye, ListChecks, Loader2, LogOut, ShieldCheck, Users, Building2, Link2Off } from "lucide-react";
+import { Bot, Check, CircleSlash, Eye, History, ListChecks, Loader2, LogOut, ShieldCheck, Users, Building2, Link2Off } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
@@ -86,6 +86,7 @@ export const ConnectClaude: React.FC = () => {
 
   const can: Array<{ icon: LucideIcon; text: string }> = [
     { icon: ListChecks, text: tr("يقرأ المهام وحالة كل مهمة ومواعيدها", "Read tasks, their status and dates") },
+    { icon: History, text: tr("يقرأ سجل التعديلات: مين عدّل أو حذف ومتى", "Read the change log: who edited or deleted, and when") },
     { icon: Building2, text: tr("يقرأ العملاء وخدماتهم", "Read clients and their services") },
     { icon: Users, text: tr("يقرأ الموظفين وحجم شغلهم", "Read employees and their workload") },
   ];

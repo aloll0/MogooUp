@@ -9,6 +9,7 @@ import { MembershipModel } from "../workspace/membership.model";
 import { WorkspaceModel } from "../workspace/workspace.model";
 import { UserModel } from "../user/user.model";
 import { CommentModel } from "../comment/comment.model";
+import { ActivityLogModel } from "../activity/activity.model";
 
 /**
  * Claude's tools read platform data through here. When MONGODB_READONLY_URI is set the reads go
@@ -52,6 +53,7 @@ export const db = {
   get Workspace() { return pick(WorkspaceModel); },
   get User() { return pick(UserModel); },
   get Comment() { return pick(CommentModel); },
+  get Activity() { return pick(ActivityLogModel); },
 };
 
 /* ------------------------------------------------------------------ */

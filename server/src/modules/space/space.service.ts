@@ -2,6 +2,8 @@ import { spaceRepository } from "./space.repository";
 import { workspaceRepository } from "../workspace/workspace.repository";
 import { ISpace } from "./space.model";
 import { ForbiddenError, NotFoundError } from "../../utils/errors";
+import { activityService } from "../activity/activity.service";
+import { describeErasedTasks } from "../task/task.changelog";
 import mongoose from "mongoose";
 import { TaskModel } from "../task/task.model";
 import { canManageWorkspace } from "../../utils/permissions";
@@ -211,9 +213,19 @@ export class SpaceService {
     const TaskModel = mongoose.model("Task");
     const lists = await ListModel.find({ spaceId });
     const listIds = lists.map((l: any) => l._id);
+    const erasedTasks = await describeErasedTasks({ listId: { $in: listIds } });
     await TaskModel.deleteMany({ listId: { $in: listIds } });
     await ListModel.deleteMany({ spaceId });
     await spaceRepository.deleteSpace(spaceId);
+
+    await activityService.logActivity({
+      workspaceId: space.workspaceId,
+      userId,
+      entityType: "space",
+      entityId: spaceId,
+      action: "deleted",
+      details: { title: space.name, spaceId, spaceName: space.name, erasedTasks },
+    });
   }
 }
 

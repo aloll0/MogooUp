@@ -55,7 +55,7 @@ export class AdminController {
     try {
       await this.verifyAdmin(req.user!.userId);
       const { taskId } = req.params;
-      const task = await adminService.restoreTask(taskId);
+      const task = await adminService.restoreTask(taskId, req.user!.userId);
       res.status(200).json({
         success: true,
         message: "Task restored successfully",
@@ -70,7 +70,7 @@ export class AdminController {
     try {
       await this.verifyAdmin(req.user!.userId);
       const { taskId } = req.params;
-      await adminService.permanentlyDeleteTask(taskId);
+      await adminService.permanentlyDeleteTask(taskId, req.user!.userId);
       res.status(200).json({
         success: true,
         message: "Task permanently deleted successfully"

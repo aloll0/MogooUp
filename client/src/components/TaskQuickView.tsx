@@ -170,6 +170,7 @@ export const TaskQuickView: React.FC<TaskQuickViewProps> = ({ taskId, workspaceN
   const activityText = (a: any) => {
     if (a.action === "created") return tr("أنشأ المهمة", "created the task");
     if (a.action === "moved") return tr("نقل المهمة", "moved the task");
+    if (a.action === "restored") return tr("استعاد المهمة", "restored the task");
     if (a.action === "deleted") return tr("حذف المهمة", "deleted the task");
     const keys = Object.keys(a.details?.changes || {});
     if (keys.includes("status")) {

@@ -5,6 +5,7 @@ import { ClientProjectModel } from "../clientProject/clientProject.model";
 import { MembershipModel } from "../workspace/membership.model";
 import { SpaceModel } from "../space/space.model";
 import { ActivityLogModel } from "../activity/activity.model";
+import { activityService } from "../activity/activity.service";
 import { NotFoundError } from "../../utils/errors";
 
 export class AdminService {
@@ -160,7 +161,7 @@ export class AdminService {
   /**
    * Restores a soft-deleted task.
    */
-  async restoreTask(taskId: string): Promise<any> {
+  async restoreTask(taskId: string, userId: string): Promise<any> {
     const task = await TaskModel.findById(taskId);
     if (!task) {
       throw new NotFoundError("Task not found");
@@ -171,18 +172,34 @@ export class AdminService {
     task.deletedBy = undefined;
 
     await task.save();
+    await activityService.logActivity({
+      workspaceId: task.workspaceId,
+      userId,
+      entityType: "task",
+      entityId: taskId,
+      action: "restored",
+      details: { title: task.title },
+    });
     return task;
   }
 
   /**
    * Permanently deletes a task from the database.
    */
-  async permanentlyDeleteTask(taskId: string): Promise<void> {
+  async permanentlyDeleteTask(taskId: string, userId: string): Promise<void> {
     const task = await TaskModel.findById(taskId);
     if (!task) {
       throw new NotFoundError("Task not found");
     }
     await TaskModel.findByIdAndDelete(taskId);
+    await activityService.logActivity({
+      workspaceId: task.workspaceId,
+      userId,
+      entityType: "task",
+      entityId: taskId,
+      action: "deleted",
+      details: { title: task.title, permanent: true, spaceId: task.spaceId, status: task.status, assignees: task.assignees },
+    });
   }
 
   /**

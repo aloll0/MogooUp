@@ -53,6 +53,7 @@ import { sanitizeHtml, isRichTextEmpty, extractMentionIds, readImageAsDataUrl } 
 import { statusMeta, priorityMeta, PRIORITIES, formatRelativeTime, formatDateTime, columnLabel } from "../utils/taskLabels";
 import { confirmTaskAccess, NO_SPACE_ACCESS_CHECK } from "../utils/spaceAccess";
 import type { SpaceAccess } from "../utils/spaceAccess";
+import { fieldLabel } from "./admin/adminUtils";
 import { TASK_DATE_MAX, TASK_DATE_MIN, toPlausibleDate } from "../utils/taskDates";
 
 // Static reference to prevent empty array literals from re-allocating memory and triggering render loops
@@ -295,6 +296,7 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   const renderActivityText = (act: any) => {
     if (act.action === "created") return tr("أنشأ هذه المهمة", "created this task");
     if (act.action === "deleted") return tr("حذف هذه المهمة", "deleted this task");
+    if (act.action === "restored") return tr("استعاد هذه المهمة", "restored this task");
 
     const changes = act.details?.changes || {};
     const changeKeys = Object.keys(changes);
@@ -319,12 +321,17 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
           const d = (v: unknown) => (v ? formatDateTime(String(v), isAr ? "ar" : "en") : "—");
           return tr(`غيّر موعد التسليم إلى ${d(newVal)}`, `changed the due time to ${d(newVal)}`);
         }
+        if (key === "startDate") {
+          const d = (v: unknown) => (v ? formatDateTime(String(v), isAr ? "ar" : "en") : "—");
+          return tr(`غيّر موعد البداية إلى ${d(newVal)}`, `changed the start time to ${d(newVal)}`);
+        }
+        if (key === "listId") return tr(`نقل المهمة إلى «${newVal}»`, `moved the task to “${newVal}”`);
         if (key === "assignees") return tr("عدّل المسؤولين عن المهمة", "updated the assignees");
         if (key === "description") return tr("عدّل الوصف", "updated the description");
         if (key === "title") return tr(`غيّر العنوان إلى «${newVal}»`, `renamed the task to “${newVal}”`);
         if (key === "coverImage") return newVal ? tr("حدّث صورة الغلاف", "updated the cover image") : tr("أزال صورة الغلاف", "removed the cover image");
         if (key.endsWith("Reason")) return tr(`أضاف سبباً: «${newVal}»`, `added a reason: “${newVal}”`);
-        return tr(`عدّل ${key}`, `updated ${key}`);
+        return tr(`عدّل ${fieldLabel(key, true)}`, `updated ${fieldLabel(key, false).toLowerCase()}`);
       });
       return descriptions.join(isAr ? "، " : ", ");
     }

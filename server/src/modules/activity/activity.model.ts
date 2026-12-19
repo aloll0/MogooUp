@@ -5,7 +5,7 @@ export interface IActivityLog extends Document {
   userId: Types.ObjectId;
   entityType: "task" | "workspace" | "list" | "space" | "folder";
   entityId: Types.ObjectId;
-  action: "created" | "updated" | "deleted" | "moved";
+  action: "created" | "updated" | "deleted" | "moved" | "restored";
   details?: Schema.Types.Mixed;
   createdAt: Date;
 }
@@ -35,7 +35,7 @@ const activityLogSchema = new Schema<IActivityLog>(
     },
     action: {
       type: String,
-      enum: ["created", "updated", "deleted", "moved"],
+      enum: ["created", "updated", "deleted", "moved", "restored"],
       required: true,
     },
     details: {
@@ -48,5 +48,8 @@ const activityLogSchema = new Schema<IActivityLog>(
     versionKey: false,
   }
 );
+
+activityLogSchema.index({ entityId: 1, createdAt: -1 });
+activityLogSchema.index({ workspaceId: 1, createdAt: -1 });
 
 export const ActivityLogModel = model<IActivityLog>("ActivityLog", activityLogSchema);
