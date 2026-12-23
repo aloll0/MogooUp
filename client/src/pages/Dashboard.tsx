@@ -13,12 +13,14 @@ const DashboardTab = lazy(() => import("../components/DashboardTab").then(m => (
 const ReportsTab = lazy(() => import("../components/ReportsTab").then(m => ({ default: m.ReportsTab })));
 const GanttTab = lazy(() => import("../components/GanttTab").then(m => ({ default: m.GanttTab })));
 const CalendarTab = lazy(() => import("../components/CalendarTab").then(m => ({ default: m.CalendarTab })));
+const NabdTab = lazy(() => import("./dashboard/NabdTab").then(m => ({ default: m.NabdTab })));
 const GoalsTab = lazy(() => import("../components/GoalsTab").then(m => ({ default: m.GoalsTab })));
 const AdminPanel = lazy(() => import("../components/AdminPanel").then(m => ({ default: m.AdminPanel })));
 const ClientProjectsTab = lazy(() => import("../components/ClientProjectsTab").then(m => ({ default: m.ClientProjectsTab })));
 const CommunityTab = lazy(() => import("../components/CommunityTab").then(m => ({ default: m.CommunityTab })));
 import { ScratchpadDrawer } from "../components/ScratchpadDrawer";
 import { TimeTrackerWidget } from "../components/TimeTrackerWidget";
+import { ShiftWidget } from "../components/ShiftWidget";
 import { NesrAssistant } from "../components/assistant/NesrAssistant";
 import { buildSpaceAccess } from "../utils/spaceAccess";
 import { socketService } from "../services/socketService";
@@ -217,7 +219,7 @@ export const Dashboard: React.FC = () => {
     ? "profile"
     : spaceId
     ? "kanban"
-    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community" | "profile" | "my-tasks") ||
+    : (tab as "kanban" | "team" | "dashboard" | "reports" | "gantt" | "calendar" | "goals" | "admin" | "clients" | "community" | "profile" | "my-tasks" | "nabd") ||
       "kanban";
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -879,6 +881,9 @@ export const Dashboard: React.FC = () => {
               { id: "community", icon: MessageSquare, label: t('sidebar.community', { defaultValue: "المجتمع والدردشة" }) },
               { id: "team", icon: Users, label: t('sidebar.team', { defaultValue: "Workspace Team" }) },
               { id: "goals", icon: Target, label: t('sidebar.goals', { defaultValue: "Strategic Goals & OKRs" }) },
+              ...(["owner", "admin", "manager"].includes(currentUserRole)
+                ? [{ id: "nabd", icon: Activity, label: isAr ? "نبض الفريق" : "Team pulse" }]
+                : []),
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = (activeTab === tab.id);
@@ -1343,6 +1348,11 @@ export const Dashboard: React.FC = () => {
                     <Calendar className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
                     <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{t('sidebar.calendar', { defaultValue: "Calendar View" })}</h1>
                   </>
+                ) : activeTab === "nabd" ? (
+                  <>
+                    <Activity className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
+                    <h1 className="text-sm sm:text-lg md:text-xl font-bold tracking-tight truncate text-zinc-900 dark:text-white">{isAr ? "نبض الفريق" : "Team pulse"}</h1>
+                  </>
                 ) : activeTab === "goals" ? (
                   <>
                     <Target className="h-5 w-5 text-[#843ec0] dark:text-[#b57ede] shrink-0" />
@@ -1439,6 +1449,8 @@ export const Dashboard: React.FC = () => {
                     AR
                   </button>
                 </div>
+
+                {activeWorkspace?._id && <ShiftWidget workspaceId={activeWorkspace._id} />}
 
                 {/* Notification Bell Dropdown */}
                 <div className="relative">
@@ -2007,6 +2019,17 @@ export const Dashboard: React.FC = () => {
                 <div className="flex-1 p-3 md:p-6 overflow-hidden flex flex-col">
                   <CommunityTab />
                 </div>
+              </Suspense>
+            ) : activeTab === "nabd" ? (
+              <Suspense fallback={
+                <div className="flex-1 flex items-center justify-center p-8">
+                  <Loader2 className="h-8 w-8 animate-spin text-purple-500" />
+                </div>
+              }>
+                <NabdTab
+                  workspaceId={activeWorkspace?._id || ""}
+                  canEditSettings={["owner", "admin"].includes(currentUserRole)}
+                />
               </Suspense>
             ) : activeTab === "dashboard" || activeTab === "goals" || activeTab === "reports" || activeTab === "gantt" || activeTab === "calendar" ? (
               <Suspense fallback={

@@ -23,6 +23,7 @@ import chatRoutes from "./modules/chat/chat.routes";
 import accessRequestRoutes from "./modules/accessRequest/accessRequest.routes";
 import assistantRoutes from "./modules/assistant/assistant.routes";
 import { mountMcp, mcpConnectRoutes, mcpAdminRoutes } from "./modules/mcp/mcp.routes";
+import workRoutes from "./modules/work/work.routes";
 
 const app = express();
 
@@ -115,6 +116,7 @@ app.use("/api/v1/admin", adminRoutes);
 app.use("/api/v1/chat", chatRoutes);
 app.use("/api/v1/access-requests", accessRequestRoutes);
 app.use("/api/v1/assistant", assistantRoutes);
+app.use("/api/v1/work", workRoutes);
 app.use("/api/v1/mcp-connect", mcpConnectRoutes);
 
 // Claude connection (read-only reports): OAuth sign-in + /mcp
