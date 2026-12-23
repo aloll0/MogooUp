@@ -277,7 +277,7 @@ const SettingsPanel: React.FC<{
       weekendDays: draft.weekendDays.includes(d) ? draft.weekendDays.filter((x) => x !== d) : [...draft.weekendDays, d],
     });
 
-  const field = "h-9 px-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm text-zinc-800 dark:text-zinc-100";
+  const field = "h-9 px-2 rounded-lg border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#1a0f2b] text-sm text-zinc-800 dark:text-zinc-100 dark:[color-scheme:dark]";
 
   return (
     <div className="rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4 space-y-4">
