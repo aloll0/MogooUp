@@ -15,7 +15,9 @@ export const socketService = {
     if (!socket) {
       socket = io(getSocketUrl(), {
         autoConnect: true,
-        transports: ["websocket", "polling"],
+        // Polling first: it also works when the API is reached through the site's own proxy,
+        // and upgrades to a WebSocket when the connection allows it.
+        transports: ["polling", "websocket"],
       });
     } else if (socket.disconnected) {
       socket.connect();
