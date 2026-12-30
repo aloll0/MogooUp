@@ -57,8 +57,10 @@ export const Login: React.FC = () => {
       await login(data.email, data.password);
       navigate(nextPath || "/", { replace: true });
     } catch (err: any) {
-      const errorMessage =
-        err?.response?.data?.error?.message || (isAr ? "بيانات الدخول غلط، جرّب مرة ثانية." : "Invalid credentials. Please try again.");
+      // No response at all means the server could not be reached, not a wrong password.
+      const errorMessage = !err?.response
+        ? (isAr ? "ما قدرنا نوصل للسيرفر. تأكد من النت وجرّب مرة ثانية." : "Couldn't reach the server. Check your connection and try again.")
+        : err.response.data?.error?.message || (isAr ? "بيانات الدخول غلط، جرّب مرة ثانية." : "Invalid credentials. Please try again.");
       setApiError(errorMessage);
     }
   };
