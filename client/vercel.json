@@ -5,8 +5,12 @@
       "destination": "https://taskflow-api-yp9v.onrender.com/api/:path*"
     },
     {
-      "source": "/socket.io/:path*",
-      "destination": "https://taskflow-api-yp9v.onrender.com/socket.io/:path*"
+      "source": "/socket.io",
+      "destination": "https://taskflow-api-yp9v.onrender.com/socket.io/"
+    },
+    {
+      "source": "/socket.io/(.*)",
+      "destination": "https://taskflow-api-yp9v.onrender.com/socket.io/$1"
     },
     {
       "source": "/(.*)",
@@ -16,11 +20,21 @@
   "headers": [
     {
       "source": "/api/:path*",
-      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
     },
     {
-      "source": "/socket.io/:path*",
-      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+      "source": "/socket.io/(.*)",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
     }
   ]
 }
